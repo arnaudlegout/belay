@@ -42,6 +42,8 @@ Ils pilotent Chrome et passent par les vrais relais publics :
     uv run --with playwright python tests/test_group.py
     uv run --with playwright python tests/test_offline.py
 
+Pour tester le site publié plutôt que la copie locale, donnez son adresse dans la variable `BELAY_URL`.
+
 ## Dépendances
 
 `vendor/belay-vendor.js` regroupe les librairies JavaScript, aux versions figées dans `vendor/build/package-lock.json`. Pour le régénérer, avec Node :

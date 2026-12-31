@@ -1,4 +1,4 @@
-import contextlib, functools, json, pathlib, sys, threading, time, http.server
+import contextlib, functools, json, os, pathlib, sys, threading, time, http.server
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -12,7 +12,7 @@ def site():
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
         try:
-            yield browser, f"http://localhost:{srv.server_port}/"
+            yield browser, os.environ.get("BELAY_URL") or f"http://localhost:{srv.server_port}/"
         finally:
             browser.close(); srv.shutdown()
 
