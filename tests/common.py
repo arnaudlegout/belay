@@ -10,7 +10,7 @@ def site():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome")
+        browser = p.firefox.launch() if os.environ.get("BROWSER") == "firefox" else p.chromium.launch(channel="chrome")
         try:
             yield browser, os.environ.get("BELAY_URL") or f"http://localhost:{srv.server_port}/"
         finally:

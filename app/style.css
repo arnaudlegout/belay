@@ -191,7 +191,7 @@ button.folder-name { font-weight: 600 }
 .count { white-space: pre }
 .run { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--accent) }
 .run:hover:not(:disabled) { background: var(--accent); color: #fff }
-.cell[data-type=markdown] .run { visibility: hidden }
+.cell[data-type=markdown] .run { visibility: hidden } .cell:not([data-type=code]) .format { display: none }
 .cell[data-type=code] .editor { background: #f8f9fc; border: 1px solid var(--line); border-radius: var(--radius) } .cell[data-type=code].selected .editor { background: var(--paper) }
 .cell[data-state=running] .editor { border-color: #e08a1e }
 .cell[data-error=true] .editor { border-color: var(--red) }

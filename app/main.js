@@ -98,7 +98,7 @@ function credits() {
   const to = (name, href) => h('a', {href, target: '_blank', rel: 'noopener'}, name)
   return h('footer', {className: 'credits'}, 'Belay repose sur ', to('Pyodide', 'https://pyodide.org'), ', qui fait tourner Python dans le navigateur, ainsi que sur ',
     to('Yjs', 'https://yjs.dev'), ' (collaboration en temps réel), ', to('Trystero', 'https://github.com/dmotz/trystero'), ' (liaison entre navigateurs), ',
-    to('CodeMirror', 'https://codemirror.net'), ' (éditeur de code), ', to('basedpyright', 'https://docs.basedpyright.com'), ' (complétion), ', to('marked', 'https://marked.js.org'), ', ', to('DOMPurify', 'https://github.com/cure53/DOMPurify'),
+    to('CodeMirror', 'https://codemirror.net'), ' (éditeur de code), ', to('basedpyright', 'https://docs.basedpyright.com'), ' (complétion), ', to('Ruff', 'https://docs.astral.sh/ruff'), ' (mise en forme du code), ', to('marked', 'https://marked.js.org'), ', ', to('DOMPurify', 'https://github.com/cure53/DOMPurify'),
     ' et ', to('KaTeX', 'https://katex.org'), ' (textes et formules).')
 }
 

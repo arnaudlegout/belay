@@ -166,7 +166,7 @@ const SHORTCUTS = {
   'Mode édition': [['Échap', 'Passer en mode commande'], ['Tab', 'Compléter le mot, ou indenter en début de ligne'], ['Ctrl+Espace', 'Afficher les propositions'], ['Ctrl+Maj+-', 'Couper la cellule en deux au curseur']],
   'Mode commande': [['Entrée', 'Modifier la cellule'], ['↑ ↓ ou K J', 'Changer de cellule'], ['A / B', 'Insérer au-dessus / dessous'],
     ['X / C / V', 'Couper / copier / coller dessous'], ['Maj+V', 'Coller au-dessus'], ['Z', 'Rétablir la cellule coupée'],
-    ['M / Y / R', 'Markdown / code / texte brut'], ['1 à 6', 'Titre de niveau 1 à 6'], ['Maj+M', 'Fusionner avec la suivante'],
+    ['M / Y / R', 'Markdown / code / texte brut'], ['F', 'Mettre le code en forme'], ['1 à 6', 'Titre de niveau 1 à 6'], ['Maj+M', 'Fusionner avec la suivante'],
     ['H', 'Afficher cette aide']]
 }
 

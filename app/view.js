@@ -6,6 +6,7 @@ import {markdown} from './markdown.js'
 import {renderOutput} from './outputs.js'
 import {icon} from './ui.js'
 import {codeAssistant} from './complete.js'
+import * as formatter from './format.js'
 
 // Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
 let clipboard = null
@@ -160,6 +161,7 @@ export class NotebookView {
         const last = this.deleted.pop()
         if (last) this.insertAt(Math.min(last.at, this.cells.length), last.content)
       },
+      f: () => this.format(cell), // en mode commande seulement : Firefox prend Maj+Alt+F et Ctrl+Maj+F
       m: () => this.setType(cell, 'markdown'), y: () => this.setType(cell, 'code'), r: () => this.setType(cell, 'raw'), M: () => this.merge(cell)
     }
     for (let level = 1; level <= 6; level++) editing[level] = () => this.setHeading(cell, level)
@@ -168,6 +170,11 @@ export class NotebookView {
     if (!action) return
     e.preventDefault()
     action()
+  }
+
+  /** Met une cellule en forme, seulement à la demande : jamais à l'exécution. */
+  format(cell) {
+    formatter.load().then(() => this.views.get(cell)?.format())
   }
 
   runCell(cell, advance) {
@@ -237,6 +244,7 @@ class CellView {
       h('div', {className: 'body'}, this.main, this.outputs, this.prompt),
       !ro && h('div', {className: 'cell-tools'},
         this.typeButton,
+        h('button', {className: 'format', textContent: 'Mettre en forme', title: 'Remettre le code au propre (F en mode commande)', onclick: () => notebook.format(cell)}),
         h('button', {textContent: '+ Cellule', title: 'Ajouter une cellule dessous', onclick: () => notebook.insertAfter(cell)}),
         h('button', {textContent: 'Supprimer', onclick: () => notebook.remove(cell)})))
     this.el.dataset.cell = cell.get('id')
@@ -310,6 +318,7 @@ class CellView {
     this.previewing = false
     const text = this.cell.get('source')
     const ro = this.nb.readOnly
+    this.undo = new Y.UndoManager(text)
     const run = advance => () => (this.nb.runCell(this.cell, advance), true)
     this.main.replaceChildren()
     this.editor = new EditorView({
@@ -335,10 +344,22 @@ class CellView {
           this.type === 'code' ? python() : [],
           EditorState.readOnly.of(ro),
           EditorView.editable.of(!ro),
-          yCollab(text, this.nb.awareness ?? null, {undoManager: new Y.UndoManager(text)})
+          yCollab(text, this.nb.awareness ?? null, {undoManager: this.undo})
         ]
       })
     })
+  }
+
+  /** Met le code en forme, si Ruff est chargé et le code valide. */
+  format() {
+    if (!this.editor || this.type !== 'code') return
+    const {state} = this.editor
+    const before = state.doc.toString()
+    const after = formatter.format(before)
+    if (after === null) return
+    this.undo.stopCapturing() // Ctrl+Z annule d'abord la mise en forme seule
+    this.editor.dispatch({changes: formatter.changes(before, after), selection: {anchor: formatter.follow(before, after, state.selection.main.head)}})
+    this.undo.stopCapturing()
   }
 
   focus() {

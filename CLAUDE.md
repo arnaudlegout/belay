@@ -27,7 +27,8 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - **« Voir chez tous »** : un onglet par apprenant et son vrai notebook, interactif. Pas d'aperçu réduit : l'utilisateur n'en veut pas. Le formateur ne change jamais ce qu'affiche l'écran d'un apprenant.
 - **Noms de formation uniques** : recréer un nom existant ouvre la formation existante.
 - **Sauvegarde automatique** : transparente et sans blocage, effacée seulement avec la formation. Hors de Chrome, avertir sans interdire, en commençant par l'action (« utilisez Chrome ») et un bouton. L'argument à mettre en avant : garder une copie *en dehors du navigateur*, car effacer ses données fait tout perdre.
-- **Raccourcis** : ceux de Jupyter, mais aucun à double lettre (`D D`, `I I`, `0 0`). Ctrl+A se limite à la cellule ou à sa sortie.
+- **Raccourcis** : ceux de Jupyter, mais aucun à double lettre (`D D`, `I I`, `0 0`). Pour une nouvelle action, une lettre en mode commande et un bouton : Firefox garde pour lui Maj+Alt+F et Ctrl+Maj+F. Ctrl+A se limite à la cellule ou à sa sortie.
+- **Mise en forme du code** : seulement par le bouton ou la touche F en mode commande, jamais à l'exécution (l'utilisateur trouve cela perturbant).
 - **Style** : moderne, clair et sobre. Fond clair, accent bleu, police Figtree hébergée ici. Le vert veut dire en ligne ou en édition, l'orange une aide demandée ou une attente, le rouge une erreur ; ne pas s'en servir pour décorer. Couleurs et arrondis en variables au début de `app/style.css`.
 - **Présentation** : rien ne doit se décaler quand un texte d'état change. Les commandes de Python restent groupées, à part du reste.
 
@@ -55,7 +56,6 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 
 Tout ce qui a été demandé est fait et publié. Reste à vérifier à la main :
 
-- la complétion dans Firefox ;
 - la sauvegarde automatique avec un vrai répertoire, dans Chrome ;
 - l'import des exercices et de l'évaluation avec les vrais sélecteurs de Chrome ;
 - une connexion entre deux réseaux différents, avant une vraie formation.

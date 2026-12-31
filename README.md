@@ -28,6 +28,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 - **Fichiers** : Python voit la formation sous `/formation`, un répertoire par répertoire de Belay, et démarre dans celui du notebook (`app/files.js`). Les données importées (100 Mo par fichier au plus) sont distribuées comme les notebooks. Les fichiers créés par Python sont gardés dans le navigateur et visibles des autres notebooks.
 - **Éditeur** : interface propre à Belay, avec les raccourcis usuels de Jupyter (`app/view.js`, touche H pour la liste) et le LaTeX par KaTeX (`app/markdown.js`).
 - **Complétion** : propositions pendant la frappe, documentation et signature des fonctions (`app/complete.js`). L'analyse du code vient de Pyright, le moteur libre sur lequel repose Pylance, l'IntelliSense Python de VS Code (Pylance lui-même est réservé aux produits Microsoft). Belay emploie sa version navigateur, basedpyright, dans un worker commun à toute la page (`app/analyzer.js`, `app/analyzer-worker.js`) : elle fonctionne avant que Python ait démarré et pendant un calcul. Elle lit les types dans les paquets de numpy, pandas, matplotlib, seaborn et scikit-learn. Quand Python est libre, il ajoute ce que lui seul connaît : colonnes d'un DataFrame, clés, variables et fichiers (`app/complete.py`), sans rien exécuter. Dans le notebook d'un apprenant, c'est son Python qui répond au formateur.
+- **Mise en forme** : Ruff, compilé pour le navigateur, remet le code d'une cellule au propre par le bouton « Mettre en forme » ou avec F en mode commande (`app/format.js`). Exécuter une cellule ne change jamais son texte. Un code non valide reste tel quel ; les commandes `%` et `!` et le `;` final sont conservés.
 - **Liaison** : WebRTC avec Trystero (`app/link.js`). Le formateur est actif et les apprenants passifs, donc ils ne se connectent jamais entre eux. Les relais publics Nostr servent seulement à la mise en relation, avec des messages chiffrés.
 - **Sauvegarde automatique** : dans Chrome et Edge (Firefox ne le permet pas : Belay y fonctionne, avec un avertissement), un interrupteur écrit les formations dans un répertoire du disque choisi une fois pour toutes (`app/backup.js`). Toutes les 10 secondes, seuls les notebooks modifiés sont réécrits. Le bandeau rouge « pas de sauvegarde » se ferme définitivement par sa croix ; une sauvegarde activée mais en panne reste toujours signalée. Une formation effacée du navigateur réapparaît à l'accueil, et « Restaurer des formations perdues » reprend d'un coup toutes celles qui manquent ; la supprimer dans Belay supprime sa sauvegarde.
 - **Cache** : le service worker (`sw.js`) garde l'application et l'environnement Python pour les visites suivantes.
@@ -42,7 +43,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 
 ## Réglages
 
-`app/config.js` : relais, serveur TURN, versions de Pyodide et de Pyright, librairies préchargées. Les identifiants TURN écrits dans ce fichier sont publics si le site l'est.
+`app/config.js` : relais, serveur TURN, versions de Pyodide, de Pyright et de Ruff, librairies préchargées. Les identifiants TURN écrits dans ce fichier sont publics si le site l'est.
 
 ## Différences avec Jupyter
 
@@ -57,6 +58,7 @@ Ils pilotent Chrome et passent par les vrais relais publics :
     uv run --with playwright python tests/test_editor.py
     uv run --with playwright python tests/test_complete.py
     uv run --with playwright python tests/test_complete_live.py
+    uv run --with playwright python tests/test_format.py
     uv run --with playwright python tests/test_setup.py
     uv run --with playwright python tests/test_backup.py
     uv run --with playwright python tests/test_folders.py
