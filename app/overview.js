@@ -67,17 +67,24 @@ export class Overview {
     Object.assign(this, {onSwitch, onOpen})
     this.cards = new Map()
     this.tabs = h('div', {className: 'tabs', role: 'group', ariaLabel: 'Notebook affiché'})
+    this.folders = h('select', {ariaLabel: 'Répertoire', onchange: e => this.onSwitch(e.target.value)})
     this.missing = h('p', {className: 'hint'})
     this.grid = h('div', {className: 'grid'})
     this.el = h('div', {className: 'overview'},
-      h('header', {className: 'nb-head'}, this.tabs,
+      h('header', {className: 'nb-head'}, this.folders, this.tabs,
         h('button', {className: 'primary', onclick: () => onBring(this.source)}, 'Ouvrir sur l’écran de tous')),
       this.missing, this.grid)
   }
 
-  /** @param learners [{uid, name, online, hand, elsewhere, cell, key, r}] ; r absent si le notebook n'est pas encore reçu */
-  update(source, notebooks, learners) {
+  /** @param groups [{name, notebooks}] ; notebooks distribués, par répertoire
+   *  @param learners [{uid, name, online, hand, elsewhere, cell, key, r}] ; r absent si le notebook n'est pas encore reçu */
+  update(source, groups, learners) {
     this.source = source
+    const group = groups.find(g => g.notebooks.some(n => n.id === source))
+    const notebooks = group?.notebooks ?? []
+    // Changer de répertoire ouvre son premier notebook.
+    this.folders.replaceChildren(...groups.map(g => h('option', {value: g.notebooks[0].id, selected: g === group}, g.name)))
+    this.folders.hidden = groups.length < 2
     this.tabs.replaceChildren(...notebooks.map(n =>
       h('button', {ariaPressed: String(n.id === source), onclick: () => this.onSwitch(n.id)}, n.title)))
     const wanted = new Set()

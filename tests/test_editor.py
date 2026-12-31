@@ -1,0 +1,47 @@
+"""Raccourcis Jupyter et cellules Markdown."""
+import os
+from common import *
+SHOTS = os.environ.get("SHOTS")
+MD = r"""# Régression
+Inline $\hat{y} = Xw$, prix \$5 et `$code$`.
+$$\min_w \|Xw - y\|_2^2$$
+\begin{align} a &= b \\ c &= d \end{align}
+<div class="alert alert-info">Note</div> <span style="color: red; position: fixed; background: url(http://x/y)">rouge</span> [aller](#Fin)
+
+| a | b |
+|---|---|
+| 1 | $x_1$ |"""
+problems = []
+with site() as (browser, url):
+    p = new_page(browser, "prof", problems); create_session(p, url)
+    open_file(p, "E.ipynb", notebook(("markdown", MD), ("code", "a = 1"), ("code", "b = 2")))
+    kb = p.keyboard
+    src = lambda: p.evaluate("[...document.querySelectorAll('.cells .cell')].map(c => c.dataset.type[0] + ':' + (c.querySelector('.cm-content')?.cmTile?.view.state.doc.toString() ?? c.querySelector('.cm-content')?.innerText ?? 'rendu'))")
+    sel = lambda: p.evaluate("[...document.querySelectorAll('.cells .cell')].findIndex(c => c.classList.contains('selected'))")
+    mode = lambda: p.evaluate("document.activeElement.classList.contains('cell') ? 'commande' : document.activeElement.classList.contains('cm-content') ? 'édition' : document.activeElement.tagName")
+    md = p.locator(".markdown").first
+    print("formules :", md.locator(".katex").count(), "affichées :", md.locator(".katex-display").count(), "erreurs :", md.locator(".katex-error").count())
+    print("rouge :", md.locator("span[style*=color]").first.get_attribute("style"), "| alerte :", md.locator(".alert-info").count(), "|", repr(md.locator("p").first.inner_text()[-24:]))
+    if SHOTS: p.screenshot(path=f"{SHOTS}/markdown.png")
+    def check(label, got, want):
+        print("ok " if got == want else "KO ", label, got if got == want else f"{got} attendu {want}")
+        if got != want: problems.append(label)
+    cell(p, 1).locator(".cm-content").click(); kb.press("Escape")
+    check("Échap", (mode(), sel()), ("commande", 1))
+    kb.press("a"); check("A", (len(src()), sel(), mode()), (4, 1, "commande"))
+    kb.press("Enter"); kb.type("haut"); kb.press("Escape"); check("Entrée puis saisie", src()[1], "c:haut")
+    kb.press("b"); check("B", (len(src()), sel()), (5, 2))
+    kb.press("d"); kb.press("d"); check("DD", (len(src()), sel()), (4, 2))
+    kb.press("z"); check("Z", len(src()), 5); kb.press("x"); check("X", len(src()), 4)
+    kb.press("k"); kb.press("k"); kb.press("j"); check("K K J", sel(), 1)
+    kb.press("c"); kb.press("v"); check("C V", src()[1:3], ["c:haut", "c:haut"])
+    kb.press("m"); check("M", src()[2], "m:haut"); kb.press("2"); check("2", src()[2], "m:## haut")
+    kb.press("Shift+Enter"); check("Maj+Entrée sur texte", (src()[2], sel(), mode()), ("m:rendu", 3, "commande"))
+    kb.press("Control+Enter"); done(p, 3); check("Ctrl+Entrée reste", (sel(), mode()), (3, "commande"))
+    kb.press("Shift+M"); check("Maj+M", src()[3], "c:a = 1\nb = 2")
+    kb.press("Enter"); kb.press("Control+Home"); kb.press("End"); kb.press("Control+Shift+-"); check("Couper en deux", src()[3:], ["c:a = 1", "c:b = 2"])
+    kb.press("Shift+Enter"); check("Maj+Entrée à la fin crée une cellule", (len(src()), sel(), mode()), (6, 5, "édition"))
+    kb.type("while True: pass"); kb.press("Control+Enter"); expect(cell(p, 5)).to_have_attribute("data-state", "running", timeout=20_000); p.wait_for_timeout(600)
+    kb.press("i"); kb.press("i"); expect(cell(p, 5).locator(".error-output")).to_contain_text("KeyboardInterrupt", timeout=8_000); print("ok  I I")
+    kb.press("h"); p.locator(".shortcuts").wait_for(); print("ok  H")
+    print("problèmes :", problems); raise SystemExit(bool(problems))

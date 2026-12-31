@@ -10,7 +10,7 @@ with site() as (browser, url):
     prof.add_init_script(SPY)
     create_session(prof, url)
     open_file(prof, "Exercice.ipynb", notebook(*[("code", f"valeur_{i} = {i}") for i in range(20)]))
-    prof.get_by_role("button", name="Distribuer").click()
+    act(prof, "Exercice", "Distribuer")
     invite = prof.locator("[data-invite]").get_attribute("data-invite")
     pages = []
     for i in range(N):
@@ -28,7 +28,7 @@ with site() as (browser, url):
     step("12 acceptés")
     for p in pages: p.locator(".nb-head h2", has_text="Exercice").wait_for(timeout=20_000)
     step("12 notebooks reçus")
-    prof.get_by_role("button", name="Voir chez tous").click()
+    act(prof, "Exercice", "Voir chez tous")
     expect(prof.locator(".card[data-online=true]")).to_have_count(N, timeout=10_000)
     t = time.time()
     cell(pages[-1], 0).locator(".cm-content").click(); pages[-1].keyboard.type("#vu ")

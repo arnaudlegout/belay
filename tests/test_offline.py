@@ -5,7 +5,7 @@ with site() as (browser, url):
     prof = new_page(browser, "prof", problems)
     create_session(prof, url)
     open_file(prof, "TP.ipynb", notebook(("code", "import seaborn, sklearn, pandas\nprint('ok', seaborn.__version__)")))
-    prof.get_by_role("button", name="Distribuer").click()
+    act(prof, "TP", "Distribuer")
     alice = new_page(browser, "Alice", problems)
     alice.goto(prof.locator("[data-invite]").get_attribute("data-invite"))
     alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click()

@@ -37,8 +37,15 @@ def create_session(page, url, title="Formation test"):
     page.locator("[data-invite]").wait_for()
 
 def open_file(page, name, content):
-    page.locator(".file-button input").set_input_files({"name": name, "mimeType": "application/json", "buffer": content})
+    with page.expect_file_chooser() as fc:
+        page.get_by_role("button", name="Ajouter").click(); page.get_by_role("menuitem", name="Importer des fichiers…").click()
+    fc.value.set_files({"name": name, "mimeType": "application/json", "buffer": content})
     page.locator(".nb-head h2", has_text=name.removesuffix(".ipynb")).wait_for()
+
+def act(page, title, action):
+    """Menu ⋯ d'un notebook ou d'un répertoire."""
+    page.get_by_role("button", name=f"Actions : {title}", exact=True).click()
+    page.get_by_role("menuitem", name=action, exact=True).click()
 
 def cell(page, i): return page.locator(".cells .cell").nth(i)
 def run(page, i): cell(page, i).locator(".run").click()

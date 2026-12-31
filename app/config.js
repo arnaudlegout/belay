@@ -9,4 +9,4 @@ export const WHEELS = {
 }
 // Téléchargés à la première connexion et installés au démarrage de Python, avec leurs dépendances.
 // Le reste (polars…) l'est au premier import.
-export const PRELOAD = ['ipython', 'micropip', 'numpy', 'pandas', 'matplotlib', 'scikit-learn']
+export const PRELOAD = ['ipython', 'micropip', 'pyodide-http', 'numpy', 'pandas', 'matplotlib', 'scikit-learn']

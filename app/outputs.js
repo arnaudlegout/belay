@@ -1,6 +1,7 @@
 // Affichage des sorties. Elles peuvent venir d'un autre navigateur : aucun script n'est jamais exécuté.
-import {DOMPurify, marked} from '../vendor/belay-vendor.js'
+import {DOMPurify} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
+import {markdown} from './markdown.js'
 
 const COLORS = ['#3b4252', '#c0392b', '#23803c', '#9a6700', '#2456b3', '#8e3aa8', '#0f7b86', '#6b7280']
 
@@ -65,17 +66,6 @@ function htmlFrame(html) {
   return frame
 }
 
-export function markdown(source, attachments) {
-  const text = source.replace(/\(attachment:([^)\s]+)\)/g, (all, name) => {
-    const [mime, data] = Object.entries(attachments?.[name] ?? attachments?.[decodeURIComponent(name)] ?? {})[0] ?? []
-    return mime ? `(data:${mime};base64,${data})` : all
-  })
-  const el = h('div', {className: 'markdown'})
-  el.innerHTML = DOMPurify.sanitize(marked.parse(text), {FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe'], FORBID_ATTR: ['style', 'id', 'class']})
-  for (const a of el.querySelectorAll('a')) (a.target = '_blank'), (a.rel = 'noopener noreferrer')
-  return el
-}
-
 const image = src => h('img', {src, className: 'image-output', alt: 'Figure'})
 
 export function renderOutput(o) {
@@ -95,6 +85,7 @@ export function renderOutput(o) {
   if (d['image/svg+xml']) return image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(d['image/svg+xml']))
   if (d['text/html']) return htmlFrame(String(d['text/html']))
   if (d['text/markdown']) return markdown(String(d['text/markdown']))
+  if (d['text/latex']) return markdown(String(d['text/latex']))
   const pre = h('pre', {className: 'stream'})
   pre.append(ansi(String(d['text/plain'] ?? '')))
   return pre

@@ -10,6 +10,8 @@ CELLS = [
     ("code", "import seaborn as sns\nsns.boxplot(df, x='y', y='x'); sns.__version__"),
     ("code", "from sklearn.linear_model import LinearRegression\nimport sklearn; print(sklearn.__version__)\nLinearRegression().fit([[0],[1]],[0,2]).coef_"),
     ("code", "import polars as pl\npl.DataFrame({'a':[1,2]}).select(pl.col('a').sum())"),
+    ("code", "import pandas as pd, seaborn as sns\nprint(pd.read_csv('https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv').shape, sns.load_dataset('iris').shape)"),
+    ("code", "import requests; print(requests.get('https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv').status_code)"),
     ("code", "%timeit -n10 -r2 sum(range(100))"),
     ("code", "1/0"),
     ("code", "garde = 123\nwhile True: pass"),

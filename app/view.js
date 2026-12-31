@@ -1,17 +1,32 @@
 // Vue d'un notebook, identique pour son propriétaire et pour un observateur distant.
-import {Y, yCollab, yUndoManagerKeymap, basicSetup, EditorState, Prec, EditorView, keymap, indentWithTab, indentUnit, python} from '../vendor/belay-vendor.js'
+import {Y, yCollab, yUndoManagerKeymap, basicSetup, EditorState, Prec, EditorView, keymap, indentWithTab, indentUnit, python, completionStatus} from '../vendor/belay-vendor.js'
 import {cellsOf, makeCell} from './notebook.js'
 import {h} from './dom.js'
-import {markdown, renderOutput} from './outputs.js'
+import {markdown} from './markdown.js'
+import {renderOutput} from './outputs.js'
+
+// Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
+let clipboard = null
+const snapshot = cell => ({
+  type: cell.get('type'), source: cell.get('source').toString(), outputs: cell.get('outputs').toArray(),
+  count: cell.get('count'), attachments: cell.get('attachments') ?? null
+})
 
 export class NotebookView {
-  /** @param run(cellId) exécute la cellule dans le noyau du propriétaire */
-  constructor(doc, {awareness, readOnly = false, run, onFocus}) {
-    Object.assign(this, {doc, awareness, readOnly, run})
+  /** @param controls {run(cellId), interrupt(), restart()} : agissent sur le noyau du propriétaire */
+  constructor(doc, {awareness, readOnly = false, controls, onFocus, onHelp}) {
+    Object.assign(this, {doc, awareness, readOnly, controls, onHelp})
+    this.deleted = []
     this.cells = cellsOf(doc)
     this.views = new Map() // Y.Map -> CellView
     this.el = h('div', {className: 'cells'})
-    this.el.addEventListener('focusin', e => onFocus?.(e.target.closest('.cell')?.dataset.cell))
+    this.el.addEventListener('focusin', e => {
+      const id = e.target.closest('.cell')?.dataset.cell
+      const cell = this.cells.toArray().find(c => c.get('id') === id)
+      if (cell) this.mark(cell)
+      onFocus?.(id)
+    })
+    this.el.addEventListener('keydown', e => this.onCommand(e))
     this.onEvents = events => {
       if (events.some(e => e.target === this.cells)) this.reconcile()
       const touched = new Set(events.map(e => e.path[0]).filter(i => i !== undefined))
@@ -35,32 +50,134 @@ export class NotebookView {
     return this.cells.toArray().indexOf(cell)
   }
 
+  mark(cell) {
+    this.views.get(this.selected)?.el.classList.remove('selected')
+    this.selected = cell
+    this.views.get(cell)?.el.classList.add('selected')
+  }
+
+  /** Mode commande : la cellule elle-même a le focus, pas son éditeur. */
+  select(cell) {
+    const view = cell && this.views.get(cell)
+    if (!view) return
+    view.el.focus({preventScroll: true})
+    view.el.scrollIntoView({block: 'nearest'})
+  }
+
+  insertAt(at, content = {}, {edit = false} = {}) {
+    this.cells.insert(at, [makeCell(content)])
+    const cell = this.cells.get(at)
+    if (edit) this.views.get(cell).focus()
+    else this.select(cell)
+  }
+
   insertAfter(cell, type = 'code') {
-    const at = this.index(cell) + 1
-    this.cells.insert(at, [makeCell({type})])
-    this.views.get(this.cells.get(at))?.focus()
+    this.insertAt(this.index(cell) + 1, {type}, {edit: true})
   }
 
   remove(cell) {
+    const at = this.index(cell)
+    this.deleted.push({at, content: snapshot(cell)})
     this.doc.transact(() => {
-      this.cells.delete(this.index(cell), 1)
+      this.cells.delete(at, 1)
       if (!this.cells.length) this.cells.insert(0, [makeCell()])
     })
+    this.select(this.cells.get(Math.min(at, this.cells.length - 1)))
+  }
+
+  setType(cell, type) {
+    if (cell.get('type') === type) return
+    cell.set('type', type)
+    this.views.get(cell).edit() // comme Jupyter : le texte s'affiche mis en forme après exécution
+    this.select(cell)
+  }
+
+  /** « # Titre » en tête de cellule, comme les touches 1 à 6 de Jupyter. */
+  setHeading(cell, level) {
+    this.setType(cell, 'markdown')
+    const text = cell.get('source')
+    const old = /^#*\s*/.exec(text.toString())[0].length
+    this.doc.transact(() => {
+      text.delete(0, old)
+      text.insert(0, '#'.repeat(level) + ' ')
+    })
+    this.views.get(cell).update()
+  }
+
+  merge(cell) {
+    const next = this.cells.get(this.index(cell) + 1)
+    if (!next) return
+    this.doc.transact(() => {
+      const text = cell.get('source')
+      text.insert(text.length, (text.length ? '\n' : '') + next.get('source').toString())
+      this.cells.delete(this.index(next), 1)
+    })
+    this.views.get(cell).update()
+  }
+
+  split(cell, position) {
+    this.doc.transact(() => {
+      const text = cell.get('source')
+      const tail = text.toString().slice(position).replace(/^\n/, '')
+      text.delete(position, text.length - position)
+      this.cells.insert(this.index(cell) + 1, [makeCell({type: cell.get('type'), source: tail})])
+    })
+    this.views.get(this.cells.get(this.index(cell) + 1)).focus()
+  }
+
+  onCommand(e) {
+    if (!e.target.classList.contains('cell') || e.altKey && e.key !== 'Enter') return
+    const cell = this.selected
+    const at = this.index(cell)
+    const accelerator = e.ctrlKey || e.metaKey
+    const key = e.key.length === 1 && !e.shiftKey ? e.key.toLowerCase() : e.key
+    const move = step => this.select(this.cells.get(Math.max(0, Math.min(this.cells.length - 1, at + step))))
+    // Deux frappes rapprochées de la même touche : dd, ii, 00.
+    const twice = action => () => {
+      const double = this.lastKey?.key === key && e.timeStamp - this.lastKey.time < 800
+      this.lastKey = double ? null : {key, time: e.timeStamp}
+      if (double) action()
+    }
+    const reading = {
+      ArrowUp: () => move(-1), k: () => move(-1), ArrowDown: () => move(1), j: () => move(1),
+      c: () => (clipboard = snapshot(cell)), h: () => this.onHelp?.()
+    }
+    const editing = {
+      Enter: () => e.altKey ? (this.runCell(cell), this.insertAt(at + 1, {}, {edit: true}))
+        : e.shiftKey ? this.runCell(cell, true) : accelerator ? this.runCell(cell) : this.views.get(cell).focus(),
+      a: () => this.insertAt(at), b: () => this.insertAt(at + 1),
+      x: () => ((clipboard = snapshot(cell)), this.remove(cell)),
+      v: () => clipboard && this.insertAt(at + 1, clipboard), V: () => clipboard && this.insertAt(at, clipboard),
+      d: twice(() => this.remove(cell)),
+      z: () => {
+        const last = this.deleted.pop()
+        if (last) this.insertAt(Math.min(last.at, this.cells.length), last.content)
+      },
+      m: () => this.setType(cell, 'markdown'), y: () => this.setType(cell, 'code'), r: () => this.setType(cell, 'raw'), M: () => this.merge(cell),
+      i: twice(() => this.controls.interrupt()),
+      0: twice(() => confirm('Redémarrer Python ? Les variables seront perdues, pas le code.') && this.controls.restart())
+    }
+    for (let level = 1; level <= 6; level++) editing[level] = () => this.setHeading(cell, level)
+    if (accelerator && key !== 'Enter') return // Ctrl+C, Ctrl+R… restent au navigateur
+    const action = reading[key] ?? (this.readOnly ? null : editing[key])
+    if (!action) return
+    e.preventDefault()
+    action()
   }
 
   runCell(cell, advance) {
     if (this.readOnly) return
     const view = this.views.get(cell)
-    if (cell.get('type') === 'code') this.run(cell.get('id'))
-    else view.preview()
-    if (!advance) return
+    if (cell.get('type') === 'code') this.controls.run(cell.get('id'))
+    else if (cell.get('type') === 'markdown') view.preview()
+    if (!advance) return this.select(cell)
     const next = this.cells.get(this.index(cell) + 1)
-    if (next) this.views.get(next)?.focus()
+    if (next) this.select(next)
     else this.insertAfter(cell)
   }
 
   runAll() {
-    for (const c of this.cells) if (c.get('type') === 'code') this.run(c.get('id'))
+    for (const c of this.cells) if (c.get('type') === 'code') this.controls.run(c.get('id'))
   }
 
   destroy() {
@@ -78,7 +195,7 @@ class CellView {
     const ro = notebook.readOnly
     this.count = h('span', {className: 'count'})
     this.runButton = h('button', {className: 'run', title: 'Exécuter (Maj+Entrée)', ariaLabel: 'Exécuter la cellule', textContent: '▶', onclick: () => notebook.runCell(cell, false)})
-    this.typeButton = h('button', {onclick: () => cell.set('type', cell.get('type') === 'code' ? 'markdown' : 'code')})
+    this.typeButton = h('button', {onclick: () => notebook.setType(cell, cell.get('type') === 'code' ? 'markdown' : 'code')})
     this.main = h('div', {className: 'editor'})
     this.outputs = h('div', {className: 'outputs'})
     this.el = h('section', {className: 'cell'},
@@ -89,6 +206,11 @@ class CellView {
         h('button', {textContent: '+ Cellule', title: 'Ajouter une cellule dessous', onclick: () => notebook.insertAfter(cell)}),
         h('button', {textContent: 'Supprimer', onclick: () => notebook.remove(cell)})))
     this.el.dataset.cell = cell.get('id')
+    this.el.tabIndex = -1
+    // Cliquer à côté du code sélectionne la cellule sans entrer dans l'éditeur.
+    this.el.addEventListener('mousedown', e => {
+      if (!e.target.closest('.cm-editor, button, a, .outputs')) setTimeout(() => notebook.select(cell))
+    })
     this.update()
   }
 
@@ -145,6 +267,10 @@ class CellView {
           Prec.highest(keymap.of([
             {key: 'Shift-Enter', run: run(true)},
             {key: 'Mod-Enter', run: run(false)},
+            {key: 'Alt-Enter', run: () => (this.nb.runCell(this.cell), this.nb.insertAfter(this.cell), true)},
+            {key: 'Ctrl-Shift--', run: v => (this.nb.split(this.cell, v.state.selection.main.head), true)},
+            // Échap ferme d'abord la liste de complétion, puis passe en mode commande.
+            {key: 'Escape', run: v => completionStatus(v.state) === 'active' ? false : (this.nb.select(this.cell), true)},
             ...yUndoManagerKeymap
           ])),
           basicSetup,
@@ -162,7 +288,8 @@ class CellView {
   }
 
   focus() {
-    this.editor?.focus()
+    if (!this.editor) this.edit()
+    this.editor.focus()
     this.el.scrollIntoView({block: 'nearest'})
   }
 

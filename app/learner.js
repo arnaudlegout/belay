@@ -30,7 +30,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   const own = new Map()
   const live = new Map() // notebooks du prof, jamais enregistrés sur le disque
   let connected = false, welcomed = false, refused = false, blocked = false, hand = false
-  let focused = null, pendingOpen = null, environment = ''
+  let focused = null, pendingOpen = null, catalog = new Map(), environment = ''
 
   const link = openLink({
     session: id, secret, passive: true, relays, turn,
@@ -70,6 +70,8 @@ export async function startLearner(app, {id, secret, teacher}) {
       tellWhere()
     }
     if (m.t === 'manifest') {
+      catalog = new Map(m.given.map((g, order) => [g.source, {title: g.title, folder: g.folder, order}]))
+      arrange()
       for (const source of m.withdrawn) await archive(current(source), 'retiré')
       // On ne demande que ce qui manque ou que le formateur a choisi de remettre à jour.
       for (const g of m.given) if (!(current(g.source)?.version >= g.version)) toTeacher({t: 'want', source: g.source})
@@ -112,6 +114,16 @@ export async function startLearner(app, {id, secret, teacher}) {
     own.set(n.id, nb)
   }
 
+  /** Reprend les noms, les répertoires et l'ordre du formateur. */
+  function arrange() {
+    for (const n of me.notebooks) if (!n.archived && catalog.has(n.source)) {
+      Object.assign(n, catalog.get(n.source))
+      workspace.rename('own/' + n.id, n.title)
+    }
+    me.notebooks.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || 0)
+    save()
+  }
+
   /** Met de côté un notebook retiré ou remplacé ; s'il n'a jamais été modifié, il n'y a rien à garder. */
   async function archive(n, reason) {
     if (!n) return
@@ -145,7 +157,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     me.notebooks.splice(at, 0, n)
     await archive(old, `version ${old?.version}`)
     receiving.delete(nbId)
-    save()
+    arrange()
     sendList()
     if (wasOpen || !workspace.key || pendingOpen === source) show('own', nbId)
     if (pendingOpen === source) pendingOpen = null
@@ -198,6 +210,18 @@ export async function startLearner(app, {id, secret, teacher}) {
   const item = (key, label, onclick) =>
     h('button', {className: 'item', ariaCurrent: workspace.key === key ? 'true' : null, onclick}, h('span', {className: 'label'}, label))
 
+  const collapsed = new Set()
+  const folders = () => [...new Set(me.notebooks.filter(n => !n.archived).map(n => n.folder ?? null))].sort((a, b) => (a === null) - (b === null))
+  function drawFolder(name) {
+    const list = me.notebooks.filter(n => !n.archived && (n.folder ?? null) === name).map(n => item('own/' + n.id, n.title, () => show('own', n.id)))
+    if (name === null) return h('div', {className: 'folder'}, list)
+    const closed = collapsed.has(name)
+    return h('div', {className: 'folder'},
+      h('button', {className: 'item folder-name', ariaExpanded: String(!closed), onclick: () => (closed ? collapsed.delete(name) : collapsed.add(name), draw())},
+        h('span', {className: 'caret'}, closed ? '▸' : '▾'), h('span', {className: 'label', title: name}, name)),
+      !closed && h('div', {className: 'folder-body'}, list))
+  }
+
   function draw() {
     heading.textContent = me.title
     document.title = me.title + ' · Belay'
@@ -215,7 +239,7 @@ export async function startLearner(app, {id, secret, teacher}) {
           : h('p', {className: 'hint'}, 'Rien à suivre pour l’instant.')),
       h('section', {}, h('h3', {}, 'Mes notebooks'),
         environment && h('p', {className: 'hint'}, environment),
-        me.notebooks.filter(n => !n.archived).map(n => item('own/' + n.id, n.title, () => show('own', n.id))),
+        folders().map(drawFolder),
         h('button', {onclick: async () => {
           const n = {id: newId(), title: `Brouillon ${me.notebooks.length + 1}`}
           await openOwn(n)

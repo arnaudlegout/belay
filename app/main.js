@@ -56,7 +56,7 @@ function home() {
       const s = JSON.parse(await file.text())
       if (!/^[\w-]+$/.test(s.id) || !s.key || !s.secret) throw new Error()
       if (localStorage['belay:prof:' + s.id] && !confirm('Cette formation existe déjà ici. Remplacer sa configuration ?')) return
-      localStorage['belay:prof:' + s.id] = JSON.stringify({...s, notebooks: []})
+      localStorage['belay:prof:' + s.id] = JSON.stringify({...s, notebooks: [], folders: []})
       location.hash = 'prof=' + s.id
     } catch {
       alert('Ce fichier n’est pas une clé de formation Belay.')

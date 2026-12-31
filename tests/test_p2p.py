@@ -10,8 +10,8 @@ with site() as (browser, url):
     open_file(prof, "Cours.ipynb", notebook(("code", "print('démo')")))
     open_file(prof, "Exercice 3.ipynb", NB)
     row = lambda t: prof.locator(".own", has_text=t)
-    row("Exercice 3").get_by_role("button", name="Distribuer").click()
-    row("Cours").get_by_label("Montrer en direct").check()
+    act(prof, "Exercice 3", "Distribuer")
+    act(prof, "Cours", "Montrer en direct")
     invite = prof.locator("[data-invite]").get_attribute("data-invite")
     people = {}
     for name in ("Alice", "Bob"):
@@ -40,7 +40,7 @@ with site() as (browser, url):
     alice.locator(".item", has_text="Exercice 3").click()
     cell(alice, 1).locator(".cm-content").click(); alice.keyboard.press("Control+End"); alice.keyboard.type("\nzz")
     run(alice, 1); done(alice, 1)
-    row("Exercice 3").get_by_role("button", name="Voir chez tous").click()
+    act(prof, "Exercice 3", "Voir chez tous")
     card = lambda n: prof.locator(".card", has_text=n)
     expect(card("Alice").locator(".error-output")).to_contain_text("NameError", timeout=8_000)
     expect(card("Bob")).to_be_visible(); assert card("Bob").locator(".error-output").count() == 0
@@ -63,11 +63,12 @@ with site() as (browser, url):
     alice.locator(".item", has_text="Cours").click()
     row("Exercice 3").locator(".item").click()
     cell(prof, 2).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("00")
-    row("Exercice 3").get_by_role("button", name="Mettre à jour").click()
+    row("Exercice 3").locator("small", has_text="modifié").wait_for()
+    act(prof, "Exercice 3", "Mettre à jour chez les apprenants")
     bob.locator(".cells .cell").nth(2).locator(".cm-content", has_text="y = 100").wait_for(timeout=10_000)
     alice.locator(".item", has_text="Exercice 3 (version").wait_for(timeout=10_000)
     assert bob.locator(".item", has_text="(version").count() == 0
-    row("Exercice 3").get_by_role("button", name="Voir chez tous").click()
+    act(prof, "Exercice 3", "Voir chez tous")
     prof.get_by_role("button", name="Ouvrir sur l’écran de tous").click()
     expect(alice.locator(".nb-head h2")).to_have_text("Exercice 3", timeout=5_000)
     step("mise à jour poussée, ancienne version archivée, ouverture chez tous OK")
@@ -83,12 +84,12 @@ with site() as (browser, url):
     prof.goto(prof_url)
     for p in people.values(): expect(p.locator(".connection")).to_have_text("Relié au formateur", timeout=60_000)
     step("prof revenu, reconnexion sans nouvelle acceptation")
-    row("Exercice 3").get_by_role("button", name="Voir chez tous").click()
+    act(prof, "Exercice 3", "Voir chez tous")
     expect(card("Alice")).to_contain_text("# hors ligne", timeout=10_000)
     step("travail hors ligne d'Alice visible")
 
     # Retrait : disparaît chez Bob (non modifié), part aux archives chez Alice
-    row("Exercice 3").get_by_role("button", name="Retirer").click()
+    act(prof, "Exercice 3", "Retirer chez les apprenants")
     expect(bob.locator(".item", has_text="Exercice 3")).to_have_count(0, timeout=10_000)
     alice.locator(".item", has_text="Exercice 3 (retiré)").wait_for(timeout=10_000)
     step("retrait OK")

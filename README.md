@@ -18,6 +18,8 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 
 - **Python** : Pyodide et IPython dans un Web Worker, un par notebook (`app/kernel-worker.js`, `app/kernel.js`).
 - **Notebooks** : un document Yjs par notebook, enregistré dans IndexedDB, importé et exporté en `.ipynb` (`app/notebook.js`).
+- **Répertoires** : l'arborescence d'un répertoire importé est conservée. Renommé ou non dans Belay, un notebook reste relié à son fichier d'origine : réimporter le même répertoire propose de remplacer les notebooks modifiés sur le disque.
+- **Éditeur** : interface propre à Belay, avec les raccourcis usuels de Jupyter (`app/view.js`, touche H pour la liste) et le LaTeX par KaTeX (`app/markdown.js`).
 - **Liaison** : WebRTC avec Trystero (`app/link.js`). Le formateur est actif et les apprenants passifs, donc ils ne se connectent jamais entre eux. Les relais publics Nostr servent seulement à la mise en relation, avec des messages chiffrés.
 - **Cache** : le service worker (`sw.js`) garde l'application et l'environnement Python pour les visites suivantes.
 
@@ -33,11 +35,17 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 
 `app/config.js` : relais, serveur TURN, version de Pyodide, librairies préchargées. Les identifiants TURN écrits dans ce fichier sont publics si le site l'est.
 
+## Différences avec Jupyter
+
+Un noyau IPython dans le navigateur, donc pas de `input()`, de commandes système (`!ls`), de threads, de `ipywidgets` ni d'accès au disque. `%pip list`, `%pip install` et la plupart des autres commandes magiques fonctionnent. `pd.read_csv("https://…")` fonctionne si le site l'autorise (CORS), ce qui est le cas de GitHub.
+
 ## Tests
 
 Ils pilotent Chrome et passent par les vrais relais publics :
 
     uv run --with playwright python tests/test_kernel.py
+    uv run --with playwright python tests/test_editor.py
+    uv run --with playwright python tests/test_folders.py
     uv run --with playwright python tests/test_p2p.py
     uv run --with playwright python tests/test_group.py
     uv run --with playwright python tests/test_offline.py

@@ -10,7 +10,11 @@ from IPython.core.interactiveshell import InteractiveShell
 from IPython.core.displaypub import DisplayPublisher
 from IPython.core.displayhook import DisplayHook
 import js
+import pyodide_http
 from pyodide.code import find_imports
+
+# urllib (donc pd.read_csv(url), sns.load_dataset) passe par le navigateur.
+pyodide_http.patch_all()
 
 def _emit(kind, **payload):
     js.belayEmit(kind, json.dumps(payload, default=str))
