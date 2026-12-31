@@ -83,8 +83,11 @@ with site() as (browser, url):
     import_dir(); expect(prof.locator(".notice")).to_contain_text("déjà à jour"); assert ex("Exercice 10").count() == 0
     step("un clic ouvre, double-clic et F2 renomment, Échap annule, réimport après renommage OK")
     prof.get_by_role("button", name="Voir tous").click()
-    expect(prof.locator(".card")).to_have_count(1); prof.locator(".tabs button", has_text="Exercice 2").click()
-    expect(prof.locator(".card")).to_contain_text("n = 222", timeout=10_000)
+    expect(prof.locator(".everyone button")).to_have_count(1); act(prof, "Exercice 2", "Voir chez tous")
+    expect(cell(prof, 0)).to_contain_text("n = 222", timeout=10_000); expect(prof.locator(".context")).to_contain_text("Copie de Alice")
+    # Renvoi pendant que les onglets sont ouverts : on suit le nouvel exemplaire, puis le retrait ferme les onglets
+    write("Exercice 2.ipynb", "n = 333"); import_dir(); prof.locator(".own", has_text="Exercice 2").locator("small", has_text="modifié").wait_for(); act(prof, "Exercice 2", "Mettre à jour chez les apprenants")
+    expect(cell(prof, 0)).to_contain_text("n = 333", timeout=10_000); expect(prof.locator(".context")).to_contain_text("Copie de Alice")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/folders.png"); alice.screenshot(path=f"{SHOTS}/alice-folders.png")
     prof.reload(); prof.locator(".folder-name").first.wait_for()
     assert names(prof) == ["Fondamentaux", "Fondamentaux/bonus", "Projet"], names(prof)

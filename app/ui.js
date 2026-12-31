@@ -168,8 +168,8 @@ const SHORTCUTS = {
 }
 
 export function showShortcuts() {
-  const el = h('dialog', {className: 'dialog', ariaLabel: 'Raccourcis clavier'},
-    h('form', {method: 'dialog'}, h('h2', {}, 'Raccourcis clavier'),
+  const el = h('dialog', {className: 'dialog', ariaLabel: 'Raccourcis clavier du notebook'},
+    h('form', {method: 'dialog'}, h('h2', {}, 'Raccourcis clavier du notebook'),
       h('div', {className: 'shortcuts'}, Object.entries(SHORTCUTS).map(([title, keys]) => [h('h3', {}, title),
         h('dl', {}, keys.map(([k, text]) => [h('dt', {}, k), h('dd', {}, text)]).flat())]).flat()),
       h('div', {className: 'row dialog-actions'}, h('button', {className: 'primary'}, 'Fermer'))))
@@ -197,7 +197,7 @@ export const icon = name => h('span', {className: 'icon', innerHTML: ICONS[name]
 /** Bouton réduit à une icône, avec son nom en infobulle. */
 export const iconButton = (name, label, onclick, className = '') =>
   h('button', {className: ('icon-button ' + className).trim(), title: label, ariaLabel: label, onclick}, icon(name))
-export const shortcutsButton = () => iconButton('keyboard', 'Raccourcis clavier (H)', showShortcuts)
+export const shortcutsButton = () => iconButton('keyboard', 'Raccourcis clavier du notebook (H)', showShortcuts)
 
 const PANEL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M9.500 5v14"/></svg>'
 

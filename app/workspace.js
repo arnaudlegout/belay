@@ -2,7 +2,7 @@
 import {h, download} from './dom.js'
 import {NotebookView, TextView} from './view.js'
 import {isText, textOf, toIpynb} from './notebook.js'
-import {icon, iconButton, lock, showShortcuts} from './ui.js'
+import {icon, iconButton, lock, shortcutsButton, showShortcuts} from './ui.js'
 
 const STATUS = {off: 'Python arrêté', loading: 'Démarrage de Python…', idle: 'Python prêt', busy: 'Calcul en cours'}
 
@@ -14,22 +14,25 @@ export class Workspace {
 
   empty(...content) {
     this.close()
-    this.el.replaceChildren(h('div', {className: 'empty'}, ...content))
+    this.fill(h('div', {className: 'empty'}, ...content))
   }
 
-  /** Affiche autre chose qu'un notebook ; `content` fournit el et destroy(). */
-  custom(key, content) {
-    this.close()
-    this.key = key
-    this.content = content
-    this.el.replaceChildren(content.el)
-    this.el.scrollTop = 0
+  /** Barre gardée au-dessus du contenu quand il change ; null pour l'enlever. */
+  setBar(el) {
+    if (this.bar !== el) this.bar?.remove()
+    this.bar = el
+    if (!el) this.el.style.removeProperty('--bar')
+    else if (el.parentElement !== this.el) this.el.prepend(el)
+  }
+
+  fill(...content) {
+    for (const child of [...this.el.children]) if (child !== this.bar) child.remove()
+    this.el.append(...content)
   }
 
   close() {
     this.view?.destroy()
-    this.content?.destroy()
-    this.view = this.content = this.statusEl = null
+    this.view = this.statusEl = null
     this.key = null
   }
 
@@ -42,10 +45,11 @@ export class Workspace {
     this.view = new (text ? TextView : NotebookView)(nb.doc, {awareness: nb.awareness, readOnly: nb.readOnly, controls: nb.controls, onFocus: nb.onFocus, onHelp: showShortcuts})
     this.statusEl = h('span', {className: 'kernel', role: 'status'})
     const c = !text && nb.controls
-    this.el.replaceChildren(
+    this.fill(
       h('header', {className: 'nb-head'},
         h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock(),
-          nb.exportable && iconButton('download', `Télécharger (${text ? '.txt' : '.ipynb'})`, () => text ? download(nb.title, textOf(nb.doc).toString(), 'text/plain') : download(nb.title + '.ipynb', JSON.stringify(toIpynb(nb.doc), null, 1)))), h('p', {className: 'context'})),
+          nb.exportable && iconButton('download', `Télécharger (${text ? '.txt' : '.ipynb'})`, () => text ? download(nb.title, textOf(nb.doc).toString(), 'text/plain') : download(nb.title + '.ipynb', JSON.stringify(toIpynb(nb.doc), null, 1))),
+          !text && shortcutsButton()), h('p', {className: 'context'})),
         // L'état a sa propre ligne, toujours présente : son texte change sans rien déplacer.
         c && h('div', {className: 'nb-side'},
           h('div', {className: 'kernel-tools', role: 'group', ariaLabel: 'Python'},

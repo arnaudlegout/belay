@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, shortcutsButton, sidebarToggle, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
+import {drawCreated, sidebarToggle, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -9,7 +9,7 @@ import {FOLDERS, notebookTemplate} from './template.js'
 import {pickEvaluation} from './setup.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {backupBox, backupNotice, follow, touch} from './backup.js'
-import {Overview} from './overview.js'
+import {EveryoneBar} from './everyone.js'
 import {cellsOf, isText, makeCell, loadIpynb, replaceIpynb, toIpynb, hasError, newId, contentOf} from './notebook.js'
 import {Blobs, FileTree, MAX_FILE, notebookPath, pathIn, sizeText} from './files.js'
 import {relays, turn} from './config.js'
@@ -35,7 +35,7 @@ export async function startTeacher(app, session, setup) {
   const notice = h('p', {className: 'notice', hidden: true, role: 'status'})
   const own = new Map() // id -> {doc, erase, sent, kernel, share, status, modified}
   const remote = new Map() // `${uid}/${nb}` -> {doc, share, status}
-  let overview = null, overviewSource = null
+  let everyone = null // « Voir chez tous » : {source, uid, nb}, le notebook et l'apprenant affichés
   const online = new Set()
   const waiting = new Map() // uid -> nom
   const presence = new Map() // uid -> {hand, nb, cell}
@@ -614,7 +614,7 @@ export async function startTeacher(app, session, setup) {
   }
 
   const notebookMenu = (e, n) => menu(e.currentTarget, [
-    n.version && ['Voir chez tous', () => showOverview(n.id)],
+    n.version && ['Voir chez tous', () => showEveryone(n.id), false, 'Un onglet par apprenant, avec son notebook.'],
     (!n.version || own.get(n.id).modified) && [n.version ? 'Mettre à jour chez les apprenants' : 'Distribuer', () => distribute(n.folder ?? null, n), false,
       n.version ? 'Leur version modifiée part dans leurs archives.' : 'Chacun reçoit sa copie, que lui et vous pouvez modifier.'],
     [n.live ? 'Ne plus montrer en direct' : 'Montrer en direct', () => (setLive(n, !n.live), changed()), false,
@@ -664,41 +664,50 @@ export async function startTeacher(app, session, setup) {
   })
 
   // --- affichage ---
-  function showOverview(source) {
-    overviewSource = source
-    if (!overview) {
-      const o = new Overview({
-        onSwitch: showOverview,
-        onOpen: l => show('learner', l.nb, l.uid),
-        onBring: src => present().forEach(uid => link.sendControl({t: 'open', source: src}, uid))
-      })
-      workspace.custom('overview', {el: o.el, destroy: () => (o.destroy(), (overview = null))})
-      overview = o
-    }
+  const bar = new EveryoneBar(uid => showEveryone(everyone.source, uid))
+
+  /** Ouvre le notebook chez cet apprenant ou, à défaut, chez le premier qui l'a reçu. */
+  function showEveryone(source, uid = null) {
+    everyone = {source, uid, nb: null}
+    workspace.setBar(bar.el)
     draw()
   }
 
-  function drawOverview() {
-    if (!overview) return
-    const learners = Object.entries(session.learners).map(([uid, l]) => {
-      const n = l.notebooks.find(n => n.source === overviewSource)
-      const p = presence.get(uid)
-      const key = n && `${uid}/${n.id}`
-      const r = key && remote.get(key)
-      if (n && !r) openRemote(uid, n.id).then(draw)
-      return {
-        uid, name: l.name, online: online.has(uid), hand: p?.hand, key, r, nb: n?.id,
-        cell: p?.nb === n?.id ? p?.cell : null,
-        elsewhere: p && p.nb !== n?.id ? (p.nb && p.nb === theirs(l)?.id ? 'l’évaluation' : l.notebooks.find(x => x.id === p.nb)?.title ?? 'votre notebook en direct') : null
-      }
-    })
-    learners.sort((a, b) => b.online - a.online || byName(a.name, b.name))
-    const groups = [...session.folders, {id: null, name: 'Sans répertoire'}]
-      .map(f => ({name: f.name, notebooks: inFolder(f.id).filter(n => n.version)})).filter(g => g.notebooks.length)
-    overview.update(overviewSource, groups, learners)
+  function leaveEveryone() {
+    everyone = null
+    workspace.setBar(null)
   }
 
-  async function show(kind, id, uid) {
+  function drawEveryone() {
+    if (!everyone) return
+    const {source} = everyone
+    if (!session.notebooks.some(n => n.id === source && n.version)) {
+      leaveEveryone()
+      return workspace.empty(h('p', {}, 'Ce notebook n’est plus distribué.'))
+    }
+    // Ordre alphabétique, fixe : un onglet ne bouge pas quand quelqu'un arrive ou part.
+    const people = Object.entries(session.learners).map(([uid, l]) => {
+      const nb = l.notebooks.find(n => n.source === source)?.id
+      const r = nb && remote.get(`${uid}/${nb}`)
+      if (nb && !r) openRemote(uid, nb).then(draw)
+      return {uid, name: l.name, nb, ready: Boolean(nb), online: online.has(uid), hand: presence.get(uid)?.hand, error: r && hasError(r.doc)}
+    }).sort((a, b) => byName(a.name, b.name))
+    // Après une mise à jour, l'apprenant affiché a un nouvel exemplaire : on le suit.
+    const ready = people.filter(p => p.ready)
+    const target = ready.find(p => p.uid === everyone.uid) ?? (everyone.nb ? null : ready.find(p => p.online) ?? ready[0])
+    if (target && target.nb !== everyone.nb) {
+      Object.assign(everyone, {uid: target.uid, nb: target.nb})
+      show('learner', target.nb, target.uid, true)
+    } else if (!target && !everyone.nb && !(workspace.key === null && workspace.el.querySelector('.nobody'))) {
+      workspace.empty(h('p', {className: 'nobody'}, 'Aucun apprenant n’a encore reçu ce notebook.'))
+    }
+    bar.update(everyone.uid, people)
+  }
+
+  let showing = 0
+  async function show(kind, id, uid, inEveryone = false) {
+    const turn = ++showing // un clic plus récent l'emporte sur un notebook encore en route
+    if (!inEveryone) leaveEveryone()
     if (kind === 'prof') {
       const n = session.notebooks.find(n => n.id === id)
       const {doc, kernel, share, status} = own.get(id)
@@ -709,12 +718,14 @@ export async function startTeacher(app, session, setup) {
     } else {
       const learner = session.learners[uid]
       const r = await openRemote(uid, id)
+      if (turn !== showing) return
       if (!online.has(uid) && !isText(r.doc) && !cellsOf(r.doc).length) {
         workspace.empty(h('p', {}, `Ce notebook de ${learner.name} n’a pas encore été consulté. Il s’affichera à sa prochaine connexion.`))
         return draw()
       }
       // Le type du document (notebook ou texte) n'est connu qu'une fois son contenu arrivé.
       if (!isText(r.doc) && !cellsOf(r.doc).length) await Promise.race([new Promise(done => r.doc.once('update', done)), new Promise(done => setTimeout(done, 3000))])
+      if (turn !== showing) return
       const order = t => cell => link.sendControl({t, nb: id, ...(typeof cell === 'string' && {cell})}, uid)
       workspace.open({
         key: `u/${uid}/${id}`, title: learner.notebooks.find(n => n.id === id)?.title ?? id, context: `Copie de ${learner.name}, que vous pouvez modifier tous les deux.`,
@@ -819,7 +830,7 @@ export async function startTeacher(app, session, setup) {
   }
 
   function draw() {
-    drawOverview()
+    drawEveryone()
     const shown = session.notebooks.find(n => workspace.key === 'prof/' + n.id)
     if (shown) workspace.setContext(workspace.key, audience(shown))
     if (renaming) return
@@ -845,7 +856,8 @@ export async function startTeacher(app, session, setup) {
       h('section', {},
         h('div', {className: 'section-head'}, h('h3', {}, `Apprenants (${present().length} en ligne)`),
           firstGiven && learners.length > 0 && h('button', {
-            onclick: () => showOverview(session.notebooks.some(n => n.id === overviewSource && n.version) ? overviewSource : firstGiven.id)
+            title: 'Un onglet par apprenant, avec son notebook',
+            onclick: () => showEveryone((shown?.version && !shown.evaluation ? shown : firstGiven).id)
           }, 'Voir tous')),
         !learners.length && h('p', {className: 'hint'}, 'Envoyez le lien d’invitation, puis acceptez chaque arrivée ici.'),
         learners.map(drawLearner))
@@ -875,7 +887,7 @@ export async function startTeacher(app, session, setup) {
       h('span', {className: 'role'}, 'Formateur'),
       collectButton,
       backupBox(),
-      h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation'), shortcutsButton()),
+      h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')),
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, workspace.el))
   const first = ordered()[0]
   follow({session, blobs, hashes})

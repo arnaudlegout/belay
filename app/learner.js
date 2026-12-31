@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest, textOf, toIpynb} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {askName as askTitle, choose, drawCreated, iconButton, lock, shortcutsButton, sidebarToggle} from './ui.js'
+import {askName as askTitle, choose, drawCreated, iconButton, lock, sidebarToggle} from './ui.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 
@@ -37,7 +37,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   const live = new Map() // notebooks du prof : une copie en lecture seule, gardée après la formation
   let following = new Set() // ceux qu'il montre en ce moment
   let connected = false, welcomed = false, refused = false, blocked = false, hand = false
-  let focused = null, pendingOpen = null, catalog = new Map(), environment = ''
+  let focused = null, catalog = new Map(), environment = ''
 
   const blobs = new Blobs('learner/' + id)
   const tree = new FileTree('learner/' + id, blobs, {
@@ -130,11 +130,6 @@ export async function startLearner(app, {id, secret, teacher}) {
       sendList()
     }
     if (m.t === 'give') await receive(m)
-    if (m.t === 'open') {
-      const n = current(m.source)
-      if (n) show('own', n.id)
-      else pendingOpen = m.source
-    }
     if (m.t === 'live') await (settingLive = settingLive.then(() => setLive(m)).catch(e => console.error(e)))
     const nb = own.get(m.nb)
     if (nb) {
@@ -210,8 +205,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     receiving.delete(nbId)
     arrange()
     sendList()
-    if (wasOpen || (!workspace.key && !n.evaluation) || pendingOpen === source) show('own', nbId)
-    if (pendingOpen === source) pendingOpen = null
+    if (wasOpen || (!workspace.key && !n.evaluation)) show('own', nbId)
   }
 
   async function openLive({id: key}) {
@@ -394,7 +388,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   for (const n of me.notebooks) await openOwn(n)
   for (const n of me.live) await openLive(n)
   app.replaceChildren(h('div', {className: 'layout'},
-    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, evaluate, help, shortcutsButton()),
+    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, evaluate, help),
     sidebar, workspace.el))
   const first = me.notebooks.find(n => !n.archived && !n.evaluation)
   if (first) show('own', first.id)

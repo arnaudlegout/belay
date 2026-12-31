@@ -1,4 +1,5 @@
 """Douze apprenants : délai d'arrivée, et aucune connexion entre eux."""
+import os
 from common import *
 N = 12
 SPY = """const R = RTCPeerConnection; window.pcs = [];
@@ -29,10 +30,12 @@ with site() as (browser, url):
     for p in pages: p.locator(".nb-head h2", has_text="Exercice").wait_for(timeout=20_000)
     step("12 notebooks reçus")
     act(prof, "Exercice", "Voir chez tous")
-    expect(prof.locator(".card[data-online=true]")).to_have_count(N, timeout=10_000)
+    tabs = prof.locator(".everyone button"); expect(prof.locator(".everyone button[data-online=true]:enabled")).to_have_count(N, timeout=10_000)
+    names = [f"Apprenant {i:02}" for i in range(N)]; assert tabs.all_inner_texts() == names; tabs.last.click(); expect(prof.locator(".context")).to_contain_text("Apprenant 11")
+    if os.environ.get("SHOTS"): prof.screenshot(path=os.environ["SHOTS"] + "/everyone12.png")
     t = time.time()
     cell(pages[-1], 0).locator(".cm-content").click(); pages[-1].keyboard.type("#vu ")
-    expect(prof.locator(".card", has_text="Apprenant 11")).to_contain_text("#vu", timeout=5_000)
+    expect(cell(prof, 0)).to_contain_text("#vu", timeout=5_000)
     step(f"frappe visible chez le prof en {1000*(time.time()-t):.0f} ms (saisie comprise)")
     prof.wait_for_timeout(6_000)
     step(f"connexions : prof {prof.evaluate(CONNECTED)}, apprenants {[p.evaluate(CONNECTED) for p in pages]}")
