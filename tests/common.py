@@ -1,0 +1,46 @@
+import contextlib, functools, json, pathlib, sys, threading, time, http.server
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+from serve import Handler
+from playwright.sync_api import sync_playwright, expect
+
+@contextlib.contextmanager
+def site():
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        try:
+            yield browser, f"http://localhost:{srv.server_port}/"
+        finally:
+            browser.close(); srv.shutdown()
+
+T0 = time.time()
+def step(msg): print(f"[{time.time()-T0:5.1f}s] {msg}")
+
+def new_page(browser, name, problems):
+    page = browser.new_context(viewport={"width": 1360, "height": 850}, locale="fr-FR").new_page()
+    page.on("pageerror", lambda e: problems.append(f"{name}: {e}"))
+    page.on("console", lambda m: m.type in ("error", "warning") and "WebSocket" not in m.text and print(f"   ({name} console) {m.text[:300]}"))
+    page.on("dialog", lambda d: d.accept())
+    return page
+
+def notebook(*cells):
+    return json.dumps({"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [
+        {"cell_type": t, "metadata": {}, "source": s, **({"outputs": [], "execution_count": None} if t == "code" else {})} for t, s in cells]}).encode()
+
+def create_session(page, url, title="Formation test"):
+    page.goto(url)
+    page.get_by_label("Nom de la formation").fill(title)
+    page.get_by_role("button", name="Créer").click()
+    page.locator("[data-invite]").wait_for()
+
+def open_file(page, name, content):
+    page.locator(".file-button input").set_input_files({"name": name, "mimeType": "application/json", "buffer": content})
+    page.locator(".nb-head h2", has_text=name.removesuffix(".ipynb")).wait_for()
+
+def cell(page, i): return page.locator(".cells .cell").nth(i)
+def run(page, i): cell(page, i).locator(".run").click()
+def done(page, i, timeout=60_000):
+    expect(cell(page, i).locator(".count")).to_have_text(__import__("re").compile(r"\[\d+\]"), timeout=timeout)

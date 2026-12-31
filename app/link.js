@@ -1,0 +1,83 @@
+// Liaison pair-à-pair en étoile : le prof est actif, les apprenants sont passifs.
+// Deux pairs passifs ne se découvrent jamais : aucun lien réseau entre apprenants.
+import {Y, joinRoom, getRelaySockets, Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates} from '../vendor/belay-vendor.js'
+
+const APP_ID = 'belay-notebooks/v1'
+const REMOTE = Symbol('remote')
+
+/** L'échec d'un relais isolé est normal : seul compte le fait qu'il n'en reste aucun. */
+export const relaysDown = () => !Object.values(getRelaySockets()).some(s => s.readyState === WebSocket.OPEN)
+
+/**
+ * @param accept(userId)       vrai si l'on dialogue avec cet utilisateur (identité vérifiée par Trystero)
+ * @param onControl(msg, userId)
+ */
+export function openLink({session, secret, identity, passive, relays, turn, accept, onControl, onJoin, onLeave, onError}) {
+  const room = joinRoom({
+    appId: APP_ID,
+    password: secret,
+    passive,
+    ...(identity && {identity}),
+    ...(turn && {turnConfig: turn}),
+    ...(relays && {relayConfig: {urls: relays}})
+  }, session)
+  const control = room.makeAction('ctl')
+  const sync = room.makeAction('sync')
+  const shared = new Map() // clé -> document partagé
+
+  const warn = e => console.warn('belay link', e)
+  const sendControl = (msg, target) => control.send(msg, {target}).catch(warn)
+  const sendSync = (key, kind, bytes, target) => sync.send(bytes, {target, metadata: {key, kind}}).catch(warn)
+
+  room.onUserJoin(({userId}) => accept(userId) && onJoin(userId), {replay: true})
+  room.onUserLeave(({userId}) => accept(userId) && onLeave(userId))
+  room.onError(onError)
+  control.onMessage((msg, {userId}) => accept(userId) && onControl(msg, userId))
+  sync.onMessage((data, {userId, metadata}) => {
+    const s = shared.get(metadata?.key)
+    if (!s || !s.peers().includes(userId)) return
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data)
+    if (metadata.kind === 'state') {
+      sendSync(s.key, 'update', Y.encodeStateAsUpdate(s.doc, bytes), userId)
+    } else if (metadata.kind === 'update' && s.canWrite(userId)) {
+      Y.applyUpdate(s.doc, bytes, REMOTE)
+    } else if (metadata.kind === 'cursor' && s.canWrite(userId)) {
+      applyAwarenessUpdate(s.awareness, bytes, REMOTE)
+    }
+  })
+
+  return {
+    room,
+    sendControl,
+    /** peers() : destinataires ; canWrite(userId) : ses modifications sont-elles acceptées ? */
+    share(key, doc, {peers, canWrite}) {
+      const awareness = new Awareness(doc)
+      const s = {key, doc, awareness, peers, canWrite}
+      const send = (kind, bytes) => {
+        const to = peers()
+        if (to.length) sendSync(key, kind, bytes, to)
+      }
+      const onUpdate = (update, origin) => origin !== REMOTE && send('update', update)
+      const onAwareness = ({added, updated, removed}, origin) =>
+        origin !== REMOTE && send('cursor', encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]))
+      doc.on('update', onUpdate)
+      awareness.on('update', onAwareness)
+      shared.set(key, s)
+      return {
+        awareness,
+        /** Demande à ce pair ce qui nous manque (les deux côtés l'appellent). */
+        pull: userId => {
+          sendSync(key, 'state', Y.encodeStateVector(doc), userId)
+          sendSync(key, 'cursor', encodeAwarenessUpdate(awareness, [doc.clientID]), userId)
+        },
+        forgetCursors: () => removeAwarenessStates(awareness, [...awareness.getStates().keys()].filter(id => id !== doc.clientID), REMOTE),
+        close() {
+          doc.off('update', onUpdate)
+          awareness.off('update', onAwareness)
+          awareness.destroy()
+          shared.delete(key)
+        }
+      }
+    }
+  }
+}

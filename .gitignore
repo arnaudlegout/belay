@@ -1,0 +1,6 @@
+# Les notebooks de cours ne doivent jamais arriver dans ce dépôt public.
+*.ipynb
+cle-*.json
+node_modules/
+__pycache__/
+.venv/
