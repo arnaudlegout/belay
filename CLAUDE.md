@@ -21,7 +21,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
   - « Montrer en direct » : le notebook du formateur, suivi en lecture seule. Chaque apprenant en garde une copie, consultable sans le formateur. Arrêter le direct laisse les copies ; seul « Retirer » les efface.
   - « Distribuer » : un exemplaire par apprenant, que lui et le formateur peuvent modifier et exécuter.
 - **Ne jamais perdre de travail** : un notebook modifié par un apprenant va aux archives au lieu d'être écrasé. Une copie n'est effacée que sur une liste explicite (`withdrawn`, `unshown`), jamais parce qu'elle manque dans un message.
-- **Formation Elara** : `EspaceProf/notebook_prof` (en direct), `EspaceFormation/mon_notebook`, `Exos`. Le bouton de création mène à une page où l'on importe les exercices et le fichier d'évaluation : aucun sélecteur ne s'ouvre sans un clic sur un bouton qui le nomme.
+- **Formation Elara** : `EspaceProf/notebook_prof` (en direct), `EspaceFormation` (`mon_notebook` et, en option, un seul fichier d'exemples du cours, distribués d'office), `Exos`. Le bouton de création mène à une page où l'on importe les exercices, les exemples et le fichier d'évaluation : aucun sélecteur ne s'ouvre sans un clic sur un bouton qui le nomme.
 - **Évaluation** : pas de répertoire. Un fichier importé par le formateur, un bouton « Évaluer la formation » chez l'apprenant, un bouton « Collecter les évaluations » avec le nombre d'évaluations remplies chez le formateur.
 - **Noms de formation uniques** : recréer un nom existant ouvre la formation existante.
 - **Sauvegarde automatique** : transparente et sans blocage, effacée seulement avec la formation. Hors de Chrome, avertir sans interdire, en commençant par l'action (« utilisez Chrome ») et un bouton. L'argument à mettre en avant : garder une copie *en dehors du navigateur*, car effacer ses données fait tout perdre.
@@ -34,7 +34,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - **`link.share({peers})`** filtre aussi la réception : avec une liste vide, les mises à jour reçues sont ignorées.
 - **Interruption de Python** : le signal se perd parfois dans CPython/WASM. `app/kernel.js` le renvoie jusqu'à l'accusé de réception ; ne pas simplifier.
 - **Service worker** : il fournit les en-têtes COOP/COEP nécessaires à `input()` et à l'arrêt du calcul, et recharge la page une fois à la première visite. Un fichier ajouté dans `app/` et chargé à la demande doit être connu de `app/preload.js` pour marcher hors ligne.
-- **Accès au disque** (`app/backup.js`) : l'autorisation et le sélecteur exigent un clic récent. Une page ne peut pas ouvrir un répertoire par son chemin, même écrit dans le code ; seul l'`id` donné au sélecteur fait retenir à Chrome le dernier emplacement. Si les données du site sont effacées, il faut le choisir à nouveau.
+- **Accès au disque** (`app/backup.js`) : l'autorisation et le sélecteur exigent un clic récent. Une page ne peut ni ouvrir un répertoire par son chemin, même écrit dans le code, ni connaître le chemin complet d'un répertoire choisi ; seul l'`id` donné au sélecteur fait retenir à Chrome le dernier emplacement. Si les données du site sont effacées, il faut le choisir à nouveau.
 - **Chrome et Firefox sur la même machine** : la connexion peut échouer (adresses mDNS, voir le README). Ce n'est pas un défaut de Belay.
 - **Versions** : Pyodide 314 (Python 3.14). La 315 n'était qu'une alpha sans pandas. Numba n'existe pas dans Pyodide.
 

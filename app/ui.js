@@ -125,10 +125,10 @@ async function pickDirectory() {
   return files
 }
 
-/** Fait choisir un seul fichier ; null si annulé. */
-export async function pickFile({id, description, extensions}) {
+/** Fait choisir un seul fichier, de n'importe quel type sans `extensions` ; null si annulé. */
+export async function pickFile({id, description, extensions = []}) {
   if (!self.showOpenFilePicker) return (await pickFiles({accept: extensions.join(), multiple: false}))[0] ?? null
-  const picked = await picker(o => showOpenFilePicker(o), {id, types: [{description, accept: {'text/plain': extensions}}]})
+  const picked = await picker(o => showOpenFilePicker(o), {id, ...(extensions.length && {types: [{description, accept: {'text/plain': extensions}}]})})
   return picked ? picked[0].getFile() : null
 }
 

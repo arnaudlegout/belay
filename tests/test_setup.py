@@ -26,7 +26,10 @@ with site() as (browser, url):
     choose_dir(prof, root); exos.click(); expect(prof.locator(".chosen").first).to_have_text("MesExercices : 3 notebooks, 1 autre fichier")
     choose_text(prof, "eval.docx", b"PK\x03\x04\x00"); evalu.click(); prof.wait_for_timeout(300); expect(prof.locator(".chosen").last).to_contain_text("Rien de choisi")
     choose_text(prof, "Questions Elara.txt", "Le plus réussi :\r\n\r\nNote :\r\n".encode("cp1252")); evalu.click(); expect(prof.locator(".chosen").last).to_have_text("Questions Elara.txt")
-    assert set(prof.evaluate("window.picks")) == {"exercices", "evaluation"}  # Chrome retient un emplacement pour chacun
+    course = prof.get_by_role("button", name="Importer les exemples du cours…"); chosen = prof.locator(".chosen").nth(1)
+    choose_text(prof, "Cassé.ipynb", b"{}"); course.click(); prof.wait_for_timeout(300); expect(chosen).to_contain_text("Rien de choisi")
+    choose_text(prof, "Exemples.ipynb", notebook(("code", "exemple = 6 * 7\nexemple"))); course.click(); expect(chosen).to_have_text("Exemples.ipynb")
+    assert set(prof.evaluate("window.picks")) == {"exercices", "exemples", "evaluation"}  # Chrome retient un emplacement pour chacun
     if SHOTS: prof.screenshot(path=f"{SHOTS}/step2.png")
     create.click()
     prof.locator(".checklist label", has_text="corrigé").locator("input").uncheck(timeout=15_000)
@@ -40,6 +43,9 @@ with site() as (browser, url):
     alice, bob = join(browser, prof, "Alice"), join(browser, prof, "Bob/x"); badge = prof.locator(".badge"); expect(badge).to_have_text("0 sur 2")
     assert alice.locator(".nb-head h2").inner_text() != "Questions Elara.txt" and alice.locator(".sidebar", has_text="Questions Elara").count() == 0
     assert alice.locator(".folder-name .label").all_inner_texts() == ["EspaceFormation", "Exos", "Exos/avancé"]
+    assert prof.locator(".own .item", has_text="Exemples").locator("small").inner_text() == "distribué, une copie chacun"
+    for p in (alice, bob): expect(p.locator(".folder", has=p.locator(".folder-name", has_text="EspaceFormation")).locator(".folder-body .label")).to_have_text(["mon_notebook", "Exemples"])
+    alice.locator(".item", has_text="Exemples").click(); run(alice, 0); done(alice, 0); assert "42" in cell(alice, 0).locator(".outputs").inner_text()
     alice.locator(".item", has_text="Exo 1").wait_for(); assert alice.locator(".item", has_text="corrigé").count() == 0
     alice.locator(".item", has_text="Exo 1").click(); run(alice, 0); done(alice, 0, 60_000); assert "(1, 2)" in cell(alice, 0).locator(".outputs").inner_text()
     for p in (alice, bob):  # notebook_prof suivi en direct, en lecture seule, avec les versions affichées
@@ -89,6 +95,8 @@ with site() as (browser, url):
     fox.get_by_label("Nom de la formation").fill("Data 2027"); fox.get_by_role("button", name="Créer une formation Elara").click()
     with fox.expect_file_chooser() as fc: fox.get_by_role("button", name="Importer le répertoire d’exercices…").click()
     fc.value.set_files(root); expect(fox.locator(".chosen").first).to_contain_text("MesExercices : 3 notebooks")
+    with fox.expect_file_chooser() as fc: fox.get_by_role("button", name="Importer les exemples du cours…").click()
+    fc.value.set_files({"name": "exemples.csv", "mimeType": "text/csv", "buffer": b"a,b"}); expect(fox.locator(".chosen").nth(1)).to_have_text("exemples.csv")
     with fox.expect_file_chooser() as fc: fox.get_by_role("button", name="Importer le fichier d’évaluation…").click()
     fc.value.set_files({"name": "e.txt", "mimeType": "text/plain", "buffer": b"Q"}); expect(fox.locator(".chosen").last).to_have_text("e.txt")
     fox.get_by_role("button", name="Créer la formation").click(); fox.get_by_role("button", name="Envoyer").click(timeout=15_000); expect(fox.locator(".item", has_text="e.txt")).to_have_count(1)

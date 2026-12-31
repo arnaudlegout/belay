@@ -17,7 +17,7 @@ import {relays, turn} from './config.js'
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`
 const byName = new Intl.Collator('fr', {numeric: true}).compare
 
-/** @param setup {files, evaluation} choisis à la création depuis le modèle, sinon undefined */
+/** @param setup {files, examples, evaluation} choisis à la création depuis le modèle, sinon undefined */
 export async function startTeacher(app, session, setup) {
   session.withdrawn ??= []
   session.unshown ??= [] // notebooks montrés en direct puis retirés : les apprenants effacent leur copie
@@ -487,11 +487,13 @@ export async function startTeacher(app, session, setup) {
   }
 
   /** EspaceProf est montré en direct, EspaceFormation et l'évaluation sont distribués d'office ; les exercices attendent votre choix. */
-  async function applyTemplate({files, evaluation}) {
+  async function applyTemplate({files, examples, evaluation}) {
     const [teacher, course, exercises] = [FOLDERS.teacher, FOLDERS.course, FOLDERS.exercises].map(name => makeFolder(name))
     const mine = await add('notebook_prof', teacher.id, doc => loadIpynb(doc, notebookTemplate))
     setLive(mine, true)
-    push([await add('mon_notebook', course.id, doc => loadIpynb(doc, notebookTemplate))])
+    await add('mon_notebook', course.id, doc => loadIpynb(doc, notebookTemplate))
+    if (examples) await importFiles([examples], course.id)
+    push(inFolder(course.id), filesIn(course.id))
     if (evaluation) await setEvaluation(evaluation)
     show('prof', session.notebooks[0].id)
     if (!files.length) return showNotice(`Le répertoire ${exercises.name} est vide. Pour le remplir : ⋯ puis « Importer un répertoire ici… ».`)
