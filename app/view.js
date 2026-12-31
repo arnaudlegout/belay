@@ -4,6 +4,7 @@ import {cellsOf, makeCell, textOf} from './notebook.js'
 import {h} from './dom.js'
 import {markdown} from './markdown.js'
 import {renderOutput} from './outputs.js'
+import {icon} from './ui.js'
 
 // Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
 let clipboard = null
@@ -220,7 +221,7 @@ class CellView {
     this.rendered = []
     const ro = notebook.readOnly
     this.count = h('span', {className: 'count'})
-    this.runButton = h('button', {className: 'run', title: 'Exécuter (Maj+Entrée)', ariaLabel: 'Exécuter la cellule', textContent: '▶', onclick: () => notebook.runCell(cell, false)})
+    this.runButton = h('button', {className: 'run', title: 'Exécuter (Maj+Entrée)', ariaLabel: 'Exécuter la cellule', onclick: () => notebook.runCell(cell, false)}, icon('play'))
     this.typeButton = h('button', {onclick: () => notebook.setType(cell, cell.get('type') === 'code' ? 'markdown' : 'code')})
     this.main = h('div', {className: 'editor'})
     this.outputs = h('div', {className: 'outputs', tabIndex: -1})

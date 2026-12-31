@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, sidebarToggle, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
+import {drawCreated, logo, sidebarToggle, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -770,7 +770,7 @@ export async function startTeacher(app, session, setup) {
     const open = openData.has(id)
     return [
       h('button', {className: 'item', 'data-focus': 'data/' + id, ariaExpanded: String(open), onclick: () => (open ? openData.delete(id) : openData.add(id), draw())},
-        h('span', {className: 'caret'}, open ? '▾' : '▸'), h('span', {className: 'label'}, 'Données'), h('small', {}, list.length)),
+        h('span', {className: 'caret'}), h('span', {className: 'label'}, 'Données'), h('small', {}, list.length)),
       open && list.map(f => h('div', {className: 'own'},
         h('span', {className: 'item file'}, h('span', {className: 'label', title: f.name}, f.name),
           h('small', {}, `${sizeText(f.size)}${!f.given ? (f.reserved ? ', réservé' : '') : f.given === f.hash ? ', distribué' : ', modifié'}`)),
@@ -788,7 +788,7 @@ export async function startTeacher(app, session, setup) {
     return h('div', {className: 'folder'},
     h('div', {className: 'own'},
       renamable(f.id, h('button', {className: 'item folder-name', 'data-focus': f.id, ariaExpanded: String(!f.collapsed), onclick: clickOrRename(f.id, fold, fold)},
-        h('span', {className: 'caret'}, f.collapsed ? '▸' : '▾'), h('span', {className: 'label', title: f.name}, f.name), h('small', {}, inFolder(f.id).length + filesIn(f.id).length))),
+        h('span', {className: 'caret'}), h('span', {className: 'label', title: f.name}, f.name), h('small', {}, inFolder(f.id).length + filesIn(f.id).length))),
       more(f.name, e => folderMenu(e, f), f.id)),
     !f.collapsed && h('div', {className: 'folder-body'}, drawActions(f.id), inFolder(f.id).map(drawNotebook), drawFiles(f.id)))
   }
@@ -802,7 +802,7 @@ export async function startTeacher(app, session, setup) {
       h('button', {className: 'item learner-name', ariaExpanded: String(all), title: 'Afficher tous ses notebooks', onclick: () => (all ? expanded.delete(uid) : expanded.add(uid), draw())},
         h('i', {className: 'dot'}), h('span', {className: 'label'}, l.name),
         p?.hand && h('strong', {className: 'hand'}, 'Demande de l’aide'),
-        h('span', {className: 'caret'}, all ? '▾' : '▸')),
+        h('span', {className: 'caret'})),
       l.notebooks.filter(n => (all || n.id === here) && n !== theirs(l)).map(n => {
         const r = remote.get(`${uid}/${n.id}`)
         return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {className: 'active', title: `${l.name} est sur ce notebook en ce moment`}, 'actif'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
@@ -882,7 +882,7 @@ export async function startTeacher(app, session, setup) {
   document.title = session.title + ' · Belay'
   app.replaceChildren(h('div', {className: 'layout'},
     h('header', {className: 'top'},
-      toggle, h('a', {href: '#', className: 'brand'}, 'Belay'),
+      toggle, h('a', {href: '#', className: 'brand'}, logo(), 'Belay'),
       h('h1', {}, session.title),
       h('span', {className: 'role'}, 'Formateur'),
       collectButton,

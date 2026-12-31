@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest, textOf, toIpynb} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {askName as askTitle, choose, drawCreated, iconButton, lock, sidebarToggle} from './ui.js'
+import {askName as askTitle, choose, drawCreated, iconButton, lock, logo, sidebarToggle} from './ui.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 
@@ -347,7 +347,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     const closed = collapsed.has(name)
     return h('div', {className: 'folder'},
       h('button', {className: 'item folder-name', ariaExpanded: String(!closed), onclick: () => (closed ? collapsed.delete(name) : collapsed.add(name), draw())},
-        h('span', {className: 'caret'}, closed ? '▸' : '▾'), h('span', {className: 'label', title: name}, name)),
+        h('span', {className: 'caret'}), h('span', {className: 'label', title: name}, name)),
       !closed && h('div', {className: 'folder-body'}, list))
   }
 
@@ -388,7 +388,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   for (const n of me.notebooks) await openOwn(n)
   for (const n of me.live) await openLive(n)
   app.replaceChildren(h('div', {className: 'layout'},
-    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, evaluate, help),
+    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, logo(), 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, evaluate, help),
     sidebar, workspace.el))
   const first = me.notebooks.find(n => !n.archived && !n.evaluation)
   if (first) show('own', first.id)

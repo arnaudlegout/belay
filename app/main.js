@@ -7,6 +7,7 @@ import {forgetPending} from './store.js'
 import {authorize, backup, backupBox, browserName, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, ready, repair, restore, saved, supported} from './backup.js'
 import {Blobs} from './files.js'
 import {setupPage} from './setup.js'
+import {logo} from './ui.js'
 import {FOLDERS} from './template.js'
 
 const app = document.getElementById('app')
@@ -92,6 +93,15 @@ function useChrome() {
     sessions().length > 0 && h('p', {className: 'hint'}, `Les formations déjà créées ici restent dans ${browserName}. Vos apprenants, eux, peuvent garder leur navigateur.`))
 }
 
+/** Les projets libres sur lesquels Belay est construit. */
+function credits() {
+  const to = (name, href) => h('a', {href, target: '_blank', rel: 'noopener'}, name)
+  return h('footer', {className: 'credits'}, 'Belay repose sur ', to('Pyodide', 'https://pyodide.org'), ', qui fait tourner Python dans le navigateur, ainsi que sur ',
+    to('Yjs', 'https://yjs.dev'), ' (collaboration en temps réel), ', to('Trystero', 'https://github.com/dmotz/trystero'), ' (liaison entre navigateurs), ',
+    to('CodeMirror', 'https://codemirror.net'), ' (éditeur de code), ', to('marked', 'https://marked.js.org'), ', ', to('DOMPurify', 'https://github.com/cure53/DOMPurify'),
+    ' et ', to('KaTeX', 'https://katex.org'), ' (textes et formules).')
+}
+
 function home() {
   const title = h('input', {placeholder: 'Python pour la data, janvier 2027', required: true, id: 'title', pattern: '.*\\S.*'})
 
@@ -141,7 +151,7 @@ function home() {
 
   /** Un clic ouvre la version du navigateur ou, si elle n'y est plus, celle de la sauvegarde. */
   const row = (s, here, entry) => h('li', {},
-    h('a', here ? {href: '#prof=' + s.id} : {href: '#', onclick: e => (e.preventDefault(), reopen(entry).catch(e => message('Reprise impossible', String(e.message || e))))}, s.title,
+    h('a', here ? {href: '#prof=' + s.id} : {href: '#', onclick: e => (e.preventDefault(), reopen(entry).catch(e => message('Reprise impossible', String(e.message || e))))}, h('span', {className: 'name', title: s.title}, s.title),
       h('small', {}, `${count(s.notebooks.filter(n => !n.evaluation).length, 'notebook')}, ${count(Object.keys(s.learners).length, 'apprenant')}`),
       h('small', {className: 'versions'},
         h('span', {}, 'Navigateur : ' + (here ? date(modifiedAt(s.id)) : 'absente')),
@@ -181,19 +191,18 @@ function home() {
     const list = [...local.map(s => row(s, true, entries.find(e => e.index.session.id === s.id))),
       ...entries.filter(e => !local.some(s => s.id === e.index.session.id)).map(e => row(e.index.session, false, e))]
     mine.replaceChildren(...[
-      (list.length > 0 || supported) && h('h2', {}, 'Mes formations'),
-      list.length > 0 ? h('ul', {className: 'sessions'}, list) : supported && h('p', {className: 'hint'}, 'Aucune formation dans ce navigateur.'),
-      supported && h('div', {className: 'row recover'}, recover, found)
-    ].filter(Boolean))
+      h('div', {className: 'list-head'}, h('h2', {}, 'Mes formations', list.length > 0 && h('small', {}, String(list.length))), supported && h('div', {className: 'recover'}, found, recover)),
+      list.length > 0 ? h('ul', {className: 'sessions'}, list) : h('p', {className: 'hint'}, 'Aucune formation dans ce navigateur.')
+    ])
   }
   function drawBackup() {
     const {enabled, granted, directory} = backup
     autosave.className = enabled && granted ? '' : 'inactive'
-    autosave.replaceChildren(h('h2', {}, 'Sauvegarde'), box,
-      h('p', {className: 'hint'}, !enabled ? 'Pour l’instant, vos formations n’existent que dans ce navigateur : effacer ses données, par exemple en même temps que les cookies, les supprimerait entièrement. Cochez la case et choisissez un répertoire, par exemple « Belay » dans vos documents : une copie y sera tenue à jour, et vous pourrez toujours rouvrir vos formations. '
+    autosave.replaceChildren(h('div', {className: 'list-head'}, h('h2', {}, 'Sauvegarde'), enabled && h('div', {className: 'row'},
+      !granted && h('button', {className: 'primary', onclick: () => enable()}, 'Autoriser l’accès'), h('button', {onclick: () => enable({change: true})}, 'Changer de répertoire…'))), box,
+      h('p', {className: 'hint'}, !enabled ? 'Pour l’instant, vos formations n’existent que dans ce navigateur : effacer ses données, par exemple en même temps que les cookies, les supprimerait entièrement. Activez la sauvegarde et choisissez un répertoire, par exemple « Belay » dans vos documents : une copie y sera tenue à jour, et vous pourrez toujours rouvrir vos formations. '
         : !granted ? `Le navigateur demande votre accord pour ouvrir le répertoire « ${directory.name} ». Choisissez « Autoriser à chaque visite » pour qu’il ne le redemande plus.`
-        : `Une copie de vos formations est tenue à jour en dehors du navigateur, dans le répertoire « ${directory.name} ». Même si les données du navigateur sont effacées, vous pourrez les rouvrir ici. Ce répertoire contient vos notebooks et votre accès de formateur : ne le partagez pas.`),
-      ...(enabled ? [h('div', {className: 'row'}, !granted && h('button', {className: 'primary', onclick: () => enable()}, 'Autoriser l’accès'), h('button', {onclick: () => enable({change: true})}, 'Changer de répertoire…'))] : []))
+        : `Une copie de vos formations est tenue à jour en dehors du navigateur, dans le répertoire « ${directory.name} ». Même si les données du navigateur sont effacées, vous pourrez les rouvrir ici. Ce répertoire contient vos notebooks et votre accès de formateur : ne le partagez pas.`))
   }
   const box = backupBox()
   let known = null
@@ -210,24 +219,20 @@ function home() {
   drawSessions()
   onBackup(refresh)
   ready.then(refresh)
-  app.replaceChildren(h('main', {className: 'home'},
-    h('h1', {}, 'Belay'),
-    h('p', {className: 'lead'}, 'Des notebooks Python qui tournent dans le navigateur de chacun, reliés à celui du formateur.'),
+  app.replaceChildren(h('main', {className: 'home start'},
+    h('div', {className: 'title'}, logo(), h('h1', {}, 'Belay')),
+    h('p', {className: 'tagline'}, 'Des notebooks collaboratifs en temps réel pour vos formations Python, data science et machine learning.'),
+    h('p', {className: 'lead'}, 'Formateur et apprenants travaillent ensemble dans les mêmes notebooks, depuis un simple navigateur. C’est gratuit, sans rien à installer ni serveur à gérer.'),
     !supported && useChrome(),
-    mine,
-    h('section', {}, h('h2', {}, 'Nouvelle formation'),
+    h('div', {className: 'cards'}, h('section', {}, h('h2', {}, 'Nouvelle formation'),
       h('form', {onsubmit: create(true)},
         h('div', {className: 'row'}, h('label', {htmlFor: 'title'}, 'Nom de la formation'), title),
         h('div', {className: 'kinds'},
           h('div', {className: 'kind'}, h('button', {className: 'primary'}, 'Créer une formation Elara'),
-            h('p', {}, 'Les répertoires sont déjà prêts :'),
-            h('ul', {}, h('li', {}, `${FOLDERS.teacher} : votre notebook, suivi en direct`), h('li', {}, `${FOLDERS.course} : un notebook pour chaque apprenant, et les exemples du cours`),
-              h('li', {}, `${FOLDERS.exercises} : vos exercices`)),
-            h('p', {}, 'L’étape suivante vous propose d’importer vos exercices, les exemples du cours et votre fichier d’évaluation.')),
+            h('p', {}, `Les répertoires ${FOLDERS.teacher}, ${FOLDERS.course} et ${FOLDERS.exercises} sont déjà prêts. L’étape suivante vous propose d’importer vos exercices, les exemples du cours et votre fichier d’évaluation.`)),
           h('div', {className: 'kind'}, h('button', {type: 'button', onclick: create(false)}, 'Créer une formation vide'),
-            h('p', {}, 'La session démarre sans aucun répertoire ni notebook. Vous ajoutez tout vous-même.'))))),
-    supported && autosave,
-    h('p', {className: 'note'}, 'Vous êtes apprenant ? Ouvrez le lien envoyé par votre formateur.')))
+            h('p', {}, 'La session démarre sans aucun répertoire ni notebook. Vous ajoutez tout vous-même.'))))), mine, supported && autosave),
+    h('p', {className: 'note'}, 'Vous êtes apprenant ? Ouvrez le lien envoyé par votre formateur.'), credits()))
 }
 
 async function openTeacher(id, setup) {

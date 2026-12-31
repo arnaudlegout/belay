@@ -28,7 +28,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 - **Fichiers** : Python voit la formation sous `/formation`, un répertoire par répertoire de Belay, et démarre dans celui du notebook (`app/files.js`). Les données importées (100 Mo par fichier au plus) sont distribuées comme les notebooks. Les fichiers créés par Python sont gardés dans le navigateur et visibles des autres notebooks.
 - **Éditeur** : interface propre à Belay, avec les raccourcis usuels de Jupyter (`app/view.js`, touche H pour la liste) et le LaTeX par KaTeX (`app/markdown.js`).
 - **Liaison** : WebRTC avec Trystero (`app/link.js`). Le formateur est actif et les apprenants passifs, donc ils ne se connectent jamais entre eux. Les relais publics Nostr servent seulement à la mise en relation, avec des messages chiffrés.
-- **Sauvegarde automatique** : dans Chrome et Edge (Firefox ne le permet pas : Belay y fonctionne, avec un avertissement), une case à cocher écrit les formations dans un répertoire du disque choisi une fois pour toutes (`app/backup.js`). Toutes les 10 secondes, seuls les notebooks modifiés sont réécrits. Le bandeau rouge « pas de sauvegarde » se ferme définitivement par sa croix ; une sauvegarde activée mais en panne reste toujours signalée. Une formation effacée du navigateur réapparaît à l'accueil, et « Restaurer des formations perdues » reprend d'un coup toutes celles qui manquent ; la supprimer dans Belay supprime sa sauvegarde.
+- **Sauvegarde automatique** : dans Chrome et Edge (Firefox ne le permet pas : Belay y fonctionne, avec un avertissement), un interrupteur écrit les formations dans un répertoire du disque choisi une fois pour toutes (`app/backup.js`). Toutes les 10 secondes, seuls les notebooks modifiés sont réécrits. Le bandeau rouge « pas de sauvegarde » se ferme définitivement par sa croix ; une sauvegarde activée mais en panne reste toujours signalée. Une formation effacée du navigateur réapparaît à l'accueil, et « Restaurer des formations perdues » reprend d'un coup toutes celles qui manquent ; la supprimer dans Belay supprime sa sauvegarde.
 - **Cache** : le service worker (`sw.js`) garde l'application et l'environnement Python pour les visites suivantes.
 
 ## Confidentialité
@@ -73,3 +73,5 @@ Pour tester le site publié plutôt que la copie locale, donnez son adresse dans
     cd vendor/build
     npm ci
     npx esbuild entry.js --bundle --format=esm --minify --target=es2022 --legal-comments=linked --outfile=../belay-vendor.js
+
+La police Figtree (`vendor/figtree`, licence OFL) est servie avec le site : rien n'est demandé à Google Fonts.

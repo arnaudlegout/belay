@@ -45,12 +45,12 @@ function xterm(n) {
 }
 
 const FRAME_STYLE = `
-body{margin:0;font:13px/1.45 system-ui,sans-serif;color:#1d2430}
+body{margin:0;font:13px/1.45 system-ui,sans-serif;color:#161a23}
 table{border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:4px 10px;text-align:right;border:0}
-thead th{border-bottom:1px solid #aab2bf}
-tbody tr:nth-child(even){background:#f4f6f8}
-tbody th{color:#5b6472;font-weight:600}`
+thead th{border-bottom:1px solid #cdd3df}
+tbody tr:nth-child(even){background:#f6f7fb}
+tbody th{color:#5c6475;font-weight:600}`
 
 /** HTML riche (DataFrame, Styler…) : iframe sans script, sans réseau, isolée de la page. */
 function htmlFrame(html) {
