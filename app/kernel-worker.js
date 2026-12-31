@@ -1,5 +1,5 @@
 // Noyau Python : Pyodide + IPython dans un Web Worker, un worker par notebook.
-import {PYODIDE, WHEELS} from './config.js'
+import {PYODIDE, PRELOAD, WHEELS} from './config.js'
 
 const BOOTSTRAP = `
 import os, sys, json, time, base64
@@ -79,6 +79,27 @@ def _no_input(prompt=""):
 import builtins
 builtins.input = _no_input
 
+async def _pip(line):
+    import shlex, micropip
+    from importlib.metadata import distributions
+    command, *args = shlex.split(line) or [""]
+    if command == "list":
+        found = sorted({d.name: d.version for d in distributions()}.items(), key=lambda x: x[0].lower())
+        width = max(len(name) for name, _ in found)
+        print(f"{'Package':<{width}} Version")
+        print("\\n".join(f"{name:<{width}} {version}" for name, version in found))
+    elif command == "install" and args and not any(a.startswith("-") for a in args if a not in ("-q", "-U", "--quiet", "--upgrade")):
+        await micropip.install([a for a in args if not a.startswith("-")])
+        print("Installé :", ", ".join(a for a in args if not a.startswith("-")))
+    else:
+        raise ValueError("Belay accepte seulement %pip list et %pip install <paquets>")
+builtins._belay_pip = _pip
+
+def _pip_lines(lines):
+    import re
+    return [re.sub(r"^[%!]pip\\s+(.*?)\\s*$", lambda m: f"await _belay_pip({m[1]!r})\\n", line) for line in lines]
+_shell.input_transformers_cleanup.append(_pip_lines)
+
 def _prepare(code):
     """Modules importés par la cellule (les magics IPython sont converties d'abord)."""
     try:
@@ -101,14 +122,14 @@ async def _run(code):
 `
 
 let pyodide, run, prepare, current = null
-const installed = new Set()
 
 self.belayEmit = (kind, json) => postMessage({kind, cell: current, ...JSON.parse(json)})
 
 async function boot(interruptBuffer) {
   const {loadPyodide} = await import(PYODIDE + 'pyodide.mjs')
   pyodide = await loadPyodide({indexURL: PYODIDE})
-  await pyodide.loadPackage(['ipython', 'micropip'], {messageCallback() {}})
+  postMessage({kind: 'loading', message: 'Installation des librairies…'})
+  await pyodide.loadPackage([...PRELOAD, ...Object.values(WHEELS)], {messageCallback() {}})
   await pyodide.runPythonAsync(BOOTSTRAP)
   if (interruptBuffer) pyodide.setInterruptBuffer(interruptBuffer)
   run = pyodide.globals.get('_run')
@@ -125,13 +146,6 @@ async function loadImports(code) {
     messageCallback: message => postMessage({kind: 'loading', cell: current, message}),
     errorCallback() {}
   })
-  for (const name of names) {
-    const spec = WHEELS[name.split('.')[0]]
-    if (!spec || installed.has(spec)) continue
-    postMessage({kind: 'loading', cell: current, message: 'Installation de ' + name})
-    await pyodide.pyimport('micropip').install(spec)
-    installed.add(spec)
-  }
 }
 
 let chain = Promise.resolve()
