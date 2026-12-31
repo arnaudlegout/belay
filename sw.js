@@ -4,7 +4,7 @@
 const PYTHON = 'belay-python'
 const APP = 'belay-app'
 // Adresses versionnées, au contenu immuable : le cache fait foi.
-const immutable = url => /^https:\/\/(cdn\.jsdelivr\.net\/pyodide\/v|files\.pythonhosted\.org\/packages\/)/.test(url)
+const immutable = url => /^https:\/\/(cdn\.jsdelivr\.net\/(pyodide\/v|npm\/[^/]+@\d)|files\.pythonhosted\.org\/packages\/)/.test(url)
 
 addEventListener('install', () => skipWaiting())
 addEventListener('activate', e => e.waitUntil(clients.claim()))

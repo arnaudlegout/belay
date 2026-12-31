@@ -200,6 +200,18 @@ button.folder-name { font-weight: 600 }
 .cell .cm-gutters { background: transparent; border: 0; color: #a3abbb }
 .cell .cm-activeLine, .cell .cm-activeLineGutter { background: transparent }
 .cell .cm-focused .cm-activeLine { background: #f1f4fb80 }
+/* Propositions de complétion et leur documentation */
+.cm-editor .cm-tooltip { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); box-shadow: var(--float); overflow: hidden }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete { overflow: visible }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul { font-family: var(--mono); font-size: 13px; max-height: 17em; border-radius: 8px }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 3px 10px 3px 6px; line-height: 1.45 }
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--accent-soft); color: var(--ink) }
+.cm-editor .cm-completionMatchedText { text-decoration: none; font-weight: 700; color: var(--accent) }
+.cm-editor .cm-completionInfo { width: 420px; max-width: 420px; max-height: 300px; overflow: auto; padding: 10px 12px; font: 13px/1.5 var(--sans) }
+.cm-editor .cm-signature { max-width: 620px; max-height: 7.5em; overflow: auto; padding: 6px 10px; font: 12.5px/1.5 var(--mono); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere }
+.cm-signature b { color: var(--accent-strong) }
+.cm-completionInfo .signature { white-space: pre-wrap; font: 12.5px/1.5 var(--mono); color: var(--accent-strong); overflow-wrap: anywhere }
+.cm-completionInfo .doc { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--muted) }
 .cell-tools { position: absolute; right: 8px; top: -13px; display: none; gap: 4px; z-index: 2 }
 .cell-tools button { font-size: 12.500px; padding: 2px 9px; box-shadow: var(--shadow) }
 .cell:hover .cell-tools, .cell:focus-within .cell-tools { display: flex }

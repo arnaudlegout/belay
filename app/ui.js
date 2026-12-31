@@ -163,7 +163,7 @@ export function pickFiles({directory = false, accept = '', multiple = true} = {}
 const SHORTCUTS = {
   'Partout': [['Maj+Entrée', 'Exécuter et passer à la suivante'], ['Ctrl+Entrée', 'Exécuter sur place'], ['Ctrl+A', 'Sélectionner toute la cellule ou, après un clic dans une sortie, toute la sortie'], ['Alt+Entrée', 'Exécuter et insérer dessous'],
     ['Ctrl+B', 'Replier ou déplier la barre de gauche']],
-  'Mode édition': [['Échap', 'Passer en mode commande'], ['Tab', 'Indenter'], ['Ctrl+Maj+-', 'Couper la cellule en deux au curseur']],
+  'Mode édition': [['Échap', 'Passer en mode commande'], ['Tab', 'Compléter le mot, ou indenter en début de ligne'], ['Ctrl+Espace', 'Afficher les propositions'], ['Ctrl+Maj+-', 'Couper la cellule en deux au curseur']],
   'Mode commande': [['Entrée', 'Modifier la cellule'], ['↑ ↓ ou K J', 'Changer de cellule'], ['A / B', 'Insérer au-dessus / dessous'],
     ['X / C / V', 'Couper / copier / coller dessous'], ['Maj+V', 'Coller au-dessus'], ['Z', 'Rétablir la cellule coupée'],
     ['M / Y / R', 'Markdown / code / texte brut'], ['1 à 6', 'Titre de niveau 1 à 6'], ['Maj+M', 'Fusionner avec la suivante'],

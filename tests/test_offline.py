@@ -24,4 +24,6 @@ with site() as (browser, url):
     try: done(alice, 0, 40_000)
     except AssertionError: print("ÉCHEC, noyau :", alice.locator(".kernel").inner_text()[-400:]); raise SystemExit(1)
     step("hors ligne : " + repr(cell(alice, 0).locator(".outputs").inner_text()))
-    print("erreurs JS :", problems)
+    missing = []
+    completes(alice, 0, [("import pandas as pd\npd.DataFrame().", ["groupby"], [])], lambda label, ok, seen: print("complétion hors ligne :", ok) or ok or missing.append(label))
+    print("erreurs JS :", problems); raise SystemExit(bool(missing))

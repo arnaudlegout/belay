@@ -69,3 +69,26 @@ def cell(page, i): return page.locator(".cells .cell").nth(i)
 def run(page, i): cell(page, i).locator(".run").click()
 def done(page, i, timeout=60_000):
     expect(cell(page, i).locator(".count")).to_have_text(__import__("re").compile(r"\[\d+\]"), timeout=timeout)
+
+# --- complétion ---
+def labels(page, timeout=6_000):
+    """Propositions affichées, dans l'ordre."""
+    try: page.locator(".cm-tooltip-autocomplete li").first.wait_for(timeout=timeout)
+    except Exception: return []
+    return page.locator(".cm-tooltip-autocomplete .cm-completionLabel").all_inner_texts()
+def write(page, i, code):
+    """Remplace le code d'une cellule d'un bloc, sauf le dernier caractère, qui est frappé."""
+    kb = page.keyboard
+    cell(page, i).locator(".cm-content").click(); kb.press("Control+a"); kb.press("Delete")
+    if code[:-1]: kb.insert_text(code[:-1])
+    page.wait_for_timeout(120); kb.type(code[-1])
+def text(page, i): return "\n".join(cell(page, i).locator(".cm-line").all_inner_texts()).replace("\u200b", "").replace("\xa0", " ")
+def completes(page, i, cases, check):
+    """cases : (code, propositions attendues, propositions interdites)"""
+    for code, wanted, banned in cases:
+        write(page, i, code)
+        got = labels(page, 6_000 if wanted else 900)
+        for _ in range(20):  # d'abord les mots simples, puis la réponse complète
+            if all(w in got for w in wanted) or not wanted: break
+            page.wait_for_timeout(100); got = labels(page)
+        check(repr(code[-60:]), all(w in got for w in wanted) and not any(b in got for b in banned), got[:14])

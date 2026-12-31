@@ -5,6 +5,7 @@ import {h} from './dom.js'
 import {markdown} from './markdown.js'
 import {renderOutput} from './outputs.js'
 import {icon} from './ui.js'
+import {codeAssistant} from './complete.js'
 
 // Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
 let clipboard = null
@@ -14,7 +15,7 @@ const snapshot = cell => ({
 })
 
 export class NotebookView {
-  /** @param controls {run(cellId), answer(cellId, texte)} : agissent sur le noyau du propriétaire */
+  /** @param controls {run(cellId), answer(cellId, texte), ask(question)} : agissent sur le noyau du propriétaire */
   constructor(doc, {awareness, readOnly = false, controls, onFocus, onHelp}) {
     Object.assign(this, {doc, awareness, readOnly, controls, onHelp})
     this.deleted = []
@@ -49,6 +50,11 @@ export class NotebookView {
 
   index(cell) {
     return this.cells.toArray().indexOf(cell)
+  }
+
+  /** Code des cellules qui précèdent, pour la complétion. */
+  codeBefore(cell) {
+    return this.cells.toArray().slice(0, this.index(cell)).filter(c => c.get('type') === 'code').map(c => c.get('source').toString())
   }
 
   mark(cell) {
@@ -320,6 +326,7 @@ class CellView {
             {key: 'Escape', run: v => completionStatus(v.state) === 'active' ? false : (this.nb.select(this.cell), true)},
             ...yUndoManagerKeymap
           ])),
+          this.type === 'code' && !ro ? codeAssistant({before: () => this.nb.codeBefore(this.cell), ask: q => this.nb.controls.ask(q)}) : [],
           basicSetup,
           keymap.of([indentWithTab]),
           indentUnit.of('    '),

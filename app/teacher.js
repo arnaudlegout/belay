@@ -112,6 +112,18 @@ export async function startTeacher(app, session, setup) {
     if (seconds) noticeTimer = setTimeout(() => (notice.hidden = true), seconds * 1000)
   }
 
+  /** Complétion dans le notebook d'un apprenant : son Python répond, il connaît ses variables. */
+  const questions = new Map()
+  let asked = 0
+  const askLearner = (uid, nb, question) => new Promise(resolve => {
+    if (!online.has(uid)) return resolve(null)
+    const n = ++asked
+    const finish = result => (questions.delete(n), clearTimeout(timer), resolve(result ?? null))
+    const timer = setTimeout(finish, 2000, null)
+    questions.set(n, finish)
+    link.sendControl({t: 'ask', nb, n, question}, uid)
+  })
+
   function onControl(m, uid) {
     if (m?.t === 'hello') {
       online.add(uid)
@@ -122,6 +134,7 @@ export async function startTeacher(app, session, setup) {
     }
     if (!accepted(uid)) return
     if (m.t === 'notebooks') return receiveList(uid, m.list)
+    if (m.t === 'answered') return questions.get(m.n)?.(m.result)
     if (m.t === 'want') return give(m.source, uid)
     if (m.t === 'want-file') return giveFile(m.hash, uid)
     if (m.t === 'status') {
@@ -713,7 +726,7 @@ export async function startTeacher(app, session, setup) {
       const {doc, kernel, share, status} = own.get(id)
       workspace.open({
         key: 'prof/' + id, title: n.title, context: audience(n), doc, awareness: share.awareness, status, readOnly: n.evaluation, exportable: true,
-        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text)}
+        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q)}
       })
     } else {
       const learner = session.learners[uid]
@@ -730,7 +743,7 @@ export async function startTeacher(app, session, setup) {
       workspace.open({
         key: `u/${uid}/${id}`, title: learner.notebooks.find(n => n.id === id)?.title ?? id, context: `Copie de ${learner.name}, que vous pouvez modifier tous les deux.`,
         doc: r.doc, awareness: r.share.awareness, status: r.status, exportable: true,
-        controls: {run: order('run'), interrupt: order('interrupt'), restart: order('restart'), answer: (cell, text) => link.sendControl({t: 'answer', nb: id, cell, text}, uid)}
+        controls: {run: order('run'), interrupt: order('interrupt'), restart: order('restart'), answer: (cell, text) => link.sendControl({t: 'answer', nb: id, cell, text}, uid), ask: q => askLearner(uid, id, q)}
       })
     }
     draw()

@@ -14,6 +14,8 @@ export class Kernel {
     this.status = 'off'
     this.queue = []
     this.running = null
+    this.questions = new Map() // complétions en attente de réponse
+    this.asked = 0
     // Un état « en cours » restauré du disque ne correspond plus à rien.
     doc.transact(() => cellsOf(doc).forEach(c => {
       if (c.get('state')) c.set('state', null)
@@ -77,6 +79,7 @@ export class Kernel {
     }
     if (m.kind === 'fatal') return this.fail(m.message)
     if (m.kind === 'loading') return this.setStatus(this.status, m.message)
+    if (m.kind === 'answered') return this.questions.get(m.id)?.(m.result)
     if (m.kind === 'saved') return this.tree.save(m, this.synced).catch(e => console.warn('fichiers', e))
     const r = this.running
     if (!r || r.id !== m.cell) return
@@ -105,6 +108,16 @@ export class Kernel {
       this.append(r, m)
     }
     this.flushTimer ??= setTimeout(() => this.flush(), FLUSH_MS)
+  }
+
+  /** Question de la complétion sur les variables : promet la réponse, ou null si Python est arrêté ou occupé. */
+  ask(question) {
+    if (!this.ready || this.running || this.queue.length) return Promise.resolve(null)
+    const id = ++this.asked
+    return new Promise(resolve => {
+      this.questions.set(id, result => (this.questions.delete(id), resolve(result)))
+      this.worker.postMessage({kind: 'ask', id, question: JSON.stringify(question)})
+    })
   }
 
   /** Réponse à input(), venue du propriétaire ou du formateur. */
@@ -194,6 +207,7 @@ export class Kernel {
     const cell = id && cellById(this.doc, id)
     cell && this.doc.transact(() => (cell.set('state', null), cell.set('prompt', null)))
     this.clearQueue()
+    for (const answer of [...this.questions.values()]) answer(null)
     this.worker?.terminate()
     this.worker = null
     this.ready = false

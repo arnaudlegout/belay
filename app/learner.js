@@ -132,6 +132,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     if (m.t === 'give') await receive(m)
     if (m.t === 'live') await (settingLive = settingLive.then(() => setLive(m)).catch(e => console.error(e)))
     const nb = own.get(m.nb)
+    if (m.t === 'ask') return void nb?.kernel.ask(m.question).then(result => toTeacher({t: 'answered', n: m.n, result})) // sans attendre : la suite des messages compte
     if (nb) {
       if (m.t === 'pull') {
         nb.share.pull(teacher)
@@ -311,7 +312,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       workspace.open({
         key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? evaluationContext() : 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
         doc, awareness: share.awareness, status, exportable: true, onFocus,
-        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text)}
+        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q)}
       })
     } else {
       const {doc, share} = live.get(nbId)

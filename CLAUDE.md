@@ -37,6 +37,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - **`link.share({peers})`** filtre aussi la réception : avec une liste vide, les mises à jour reçues sont ignorées.
 - **Interruption de Python** : le signal se perd parfois dans CPython/WASM. `app/kernel.js` le renvoie jusqu'à l'accusé de réception ; ne pas simplifier.
 - **Service worker** : il fournit les en-têtes COOP/COEP nécessaires à `input()` et à l'arrêt du calcul, et recharge la page une fois à la première visite. Un fichier ajouté dans `app/` et chargé à la demande doit être connu de `app/preload.js` pour marcher hors ligne.
+- **Complétion** : Pylance (l'IntelliSense Python de VS Code) n'est pas libre ; on utilise Pyright, son moteur, par `browser-basedpyright`. Ses fichiers se donnent dans `initializationOptions.files`. Il demande un second worker, qu'on ignore exprès pour la mémoire (environ 700 Mo pour l'onglet avec un seul).
 - **Accès au disque** (`app/backup.js`) : l'autorisation et le sélecteur exigent un clic récent. Une page ne peut ni ouvrir un répertoire par son chemin, même écrit dans le code, ni connaître le chemin complet d'un répertoire choisi ; seul l'`id` donné au sélecteur fait retenir à Chrome le dernier emplacement. Si les données du site sont effacées, il faut le choisir à nouveau.
 - **Chrome et Firefox sur la même machine** : la connexion peut échouer (adresses mDNS, voir le README). Ce n'est pas un défaut de Belay.
 - **Versions** : Pyodide 314 (Python 3.14). La 315 n'était qu'une alpha sans pandas. Numba n'existe pas dans Pyodide.
@@ -54,6 +55,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 
 Tout ce qui a été demandé est fait et publié. Reste à vérifier à la main :
 
+- la complétion dans Firefox ;
 - la sauvegarde automatique avec un vrai répertoire, dans Chrome ;
 - l'import des exercices et de l'évaluation avec les vrais sélecteurs de Chrome ;
 - une connexion entre deux réseaux différents, avant une vraie formation.
@@ -61,7 +63,8 @@ Tout ce qui a été demandé est fait et publié. Reste à vérifier à la main 
 Idées évoquées, à ne pas commencer sans demande :
 
 - relais TURN sur le port 443, si le réseau d'un apprenant bloque la connexion directe (prévu dans `app/config.js`, demande un nom de domaine et un certificat) ;
-- complétion par Tab sur les variables, aide par Maj+Tab ;
+- connexion à un LLM pour l'assistance au codage (deuxième étape voulue par l'utilisateur, après la complétion) ;
+- aide par Maj+Tab ;
 - choix des librairies par formation.
 
 Mettre cette section à jour quand l'état du projet change.

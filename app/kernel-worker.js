@@ -1,7 +1,7 @@
 // Noyau Python : Pyodide + IPython dans un Web Worker, un worker par notebook.
 import {PYODIDE, PRELOAD, WHEELS} from './config.js'
 
-let pyodide, run, prepare, received, changes, interrupts, answers, current = null
+let pyodide, run, ask, prepare, received, changes, interrupts, answers, current = null
 
 self.belayEmit = (kind, json) => postMessage({kind, cell: current, ...JSON.parse(json)})
 
@@ -33,9 +33,10 @@ async function boot({interruptBuffer, inputBuffer, cwd}) {
   pyodide = await loadPyodide({indexURL: PYODIDE})
   postMessage({kind: 'loading', message: 'Installation des librairies…'})
   await pyodide.loadPackage([...PRELOAD, ...Object.values(WHEELS)], {messageCallback() {}})
-  await pyodide.runPythonAsync(await (await fetch(new URL('./kernel.py', import.meta.url))).text(), {filename: 'kernel.py'})
+  for (const name of ['kernel.py', 'complete.py']) await pyodide.runPythonAsync(await (await fetch(new URL('./' + name, import.meta.url))).text(), {filename: name})
   pyodide.globals.get('_enter')(cwd)
   run = pyodide.globals.get('_run')
+  ask = pyodide.globals.get('_question')
   prepare = pyodide.globals.get('_prepare')
   received = pyodide.globals.get('_received')
   changes = pyodide.globals.get('_changes')
@@ -69,12 +70,23 @@ function report() {
   postMessage({kind: 'saved', files, removed}, files.map(f => f.bytes))
 }
 
+function answer({id, question}) {
+  let result = null
+  try {
+    result = JSON.parse(ask(question))
+  } catch (e) {
+    console.info('complétion', e)
+  }
+  postMessage({kind: 'answered', id, result})
+}
+
 let chain = Promise.resolve()
 onmessage = ({data}) => {
   chain = chain.then(async () => {
     try {
       if (data.kind === 'boot') return await boot(data)
       if (data.kind === 'files') return receive(data.files)
+      if (data.kind === 'ask') return answer(data)
       current = data.cell
       try {
         await loadImports(data.code)

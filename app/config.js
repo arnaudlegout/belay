@@ -10,3 +10,7 @@ export const WHEELS = {
 // Téléchargés à la première connexion et installés au démarrage de Python, avec leurs dépendances.
 // Le reste (polars…) l'est au premier import.
 export const PRELOAD = ['ipython', 'micropip', 'pyodide-http', 'numpy', 'pandas', 'matplotlib', 'scikit-learn']
+// Analyse du code pour la complétion : Pyright (édition basedpyright), et les paquets dont il lit les types.
+export const PYRIGHT = 'https://cdn.jsdelivr.net/npm/browser-basedpyright@1.40.3/dist/pyright.worker.js'
+export const TYPED = ['numpy', 'pandas', 'matplotlib', 'scikit-learn']
+export const STUBS = ['https://files.pythonhosted.org/packages/bd/b7/dd19b78bd7425b317571f01b3beb154dfbe492b92b41dfac17863c989a34/pandas_stubs-3.1.2.261202-py3-none-any.whl'] // plus précis que pandas lui-même
