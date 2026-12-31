@@ -13,9 +13,8 @@ write("data/ventes.csv", b"a,b\n1,2\n3,4\n"); write("outils.py", b"v = 'module'"
 
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); create_session(prof, url)
-    with prof.expect_file_chooser() as fc:
-        prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
-    fc.value.set_files(root)
+    choose_dir(prof, root)
+    prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
     expect(prof.locator(".notice")).to_contain_text("2 notebooks ajoutés ; 4 fichiers de données ajoutés", timeout=10_000)
     assert prof.locator(".folder-name").count() == 1
     prof.get_by_role("button", name="Distribuer (6)…").click()

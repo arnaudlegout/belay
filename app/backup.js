@@ -5,11 +5,13 @@ import {Y} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
 import {Blobs, hashOf} from './files.js'
 import {opened, watch} from './store.js'
+import {iconButton} from './ui.js'
 
 const EVERY = 10_000 // ms entre deux sauvegardes ; davantage si elles sont lentes
 const PREFIX = 'belay:prof:'
 const PARTS = ['prof/', 'sent/', 'u/']
 export const supported = 'showDirectoryPicker' in self
+export const browserName = /Firefox\//.test(navigator.userAgent) ? 'Firefox' : 'ce navigateur'
 
 // --- IndexedDB ---
 const done = r => new Promise((resolve, reject) => {
@@ -338,19 +340,25 @@ export function backupBox() {
 }
 export const onBackup = f => listeners.add(f)
 
-/** Bandeau affiché tant que la formation ouverte n'est pas sauvegardée. */
+/**
+ * Bandeau affiché tant que la formation ouverte n'est pas sauvegardée.
+ * La croix le ferme pour de bon quand la sauvegarde est coupée. Une sauvegarde activée mais en panne reste signalée.
+ */
+const CLOSED = 'belay:backup-notice'
 export function backupNotice() {
   const text = h('span'), button = h('button', {onclick: () => enable().catch(e => alert(e.message))})
-  const el = h('div', {className: 'backup-notice', role: 'alert'}, text, button)
+  const close = iconButton('close', 'Ne plus afficher ce message', () => ((localStorage[CLOSED] = 'closed'), refresh()))
+  const el = h('div', {className: 'backup-notice', role: 'alert'}, text, button, close)
   const refresh = () => {
     const {enabled, granted, state, directory} = backup
-    const [why, action] = !supported ? ['Cette formation n’existe que dans ce navigateur : effacer ses données, par exemple avec les cookies, la supprimerait entièrement. Chrome permet d’en garder une sauvegarde en dehors.']
+    const [why, action] = !supported ? [`Utilisez Chrome pour vos prochaines formations : dans ${browserName}, celle-ci n’est pas sauvegardée. Effacer les données du navigateur la supprimerait.`]
       : !enabled ? ['Cette formation n’existe que dans ce navigateur : effacer ses données, par exemple avec les cookies, la supprimerait entièrement.', 'Activer la sauvegarde']
       : !granted ? [`La sauvegarde est en attente : le navigateur demande votre accord pour écrire dans « ${directory.name} ».`, 'Autoriser']
       : state === 'gone' ? [`La sauvegarde est arrêtée : le répertoire « ${directory.name} » est introuvable.`, 'Choisir un répertoire']
       : state === 'failed' ? ['La dernière sauvegarde a échoué. Belay réessaie toutes les 10 secondes. Vérifiez la place libre sur votre disque.'] : []
-    el.hidden = !why
-    if (!why) return
+    close.hidden = enabled
+    el.hidden = !why || (!enabled && localStorage[CLOSED] === 'closed')
+    if (el.hidden) return
     if (text.textContent !== why) text.textContent = why
     button.hidden = !action
     button.textContent = action ?? ''

@@ -92,10 +92,51 @@ export function choose(title, submit, explanation, items) {
   () => new Set(boxes.filter(b => b.checked).map(b => b.value)))
 }
 
+/** Fichiers et répertoires techniques, jamais importés. */
+export const HIDDEN = /^\.|^__pycache__$|^Thumbs\.db$|^desktop\.ini$/i
+const MANY = 300 // fichiers : au-delà, sans doute un répertoire choisi par erreur
+
+/** Sélecteur de Chrome : `id` lui fait retenir, pour chaque usage, le dernier emplacement choisi. Rend null si annulé. */
+const picker = (open, options) => open(options).catch(e => (e.name === 'AbortError' ? null : Promise.reject(e)))
+
+async function pickDirectory() {
+  const root = await picker(o => showDirectoryPicker(o), {id: 'exercices', mode: 'read'})
+  if (!root) return []
+  const files = []
+  const walk = async (dir, path) => {
+    for await (const entry of dir.values()) {
+      if (HIDDEN.test(entry.name)) continue
+      if (entry.kind === 'directory') await walk(entry, `${path}${entry.name}/`)
+      else {
+        const file = await entry.getFile()
+        // Même forme que les fichiers rendus par <input webkitdirectory>.
+        files.push(Object.defineProperty(file, 'webkitRelativePath', {value: path + entry.name}))
+      }
+    }
+  }
+  try {
+    await walk(root, root.name + '/')
+  } catch (e) {
+    console.warn('lecture du répertoire', e)
+    alert(`Le répertoire « ${root.name} » n’a pas pu être lu : ${e.message}`)
+    return []
+  }
+  if (files.length > MANY && !confirm(`« ${root.name} » contient ${files.length} fichiers, sous-répertoires compris. Les importer tous ?`)) return []
+  return files
+}
+
+/** Fait choisir un seul fichier ; null si annulé. */
+export async function pickFile({id, description, extensions}) {
+  if (!self.showOpenFilePicker) return (await pickFiles({accept: extensions.join(), multiple: false}))[0] ?? null
+  const picked = await picker(o => showOpenFilePicker(o), {id, types: [{description, accept: {'text/plain': extensions}}]})
+  return picked ? picked[0].getFile() : null
+}
+
 /** Ouvre le sélecteur du système : plusieurs fichiers, ou un répertoire entier. */
-export function pickFiles({directory = false} = {}) {
+export function pickFiles({directory = false, accept = '', multiple = true} = {}) {
+  if (directory && self.showDirectoryPicker) return pickDirectory()
   return new Promise(resolve => {
-    const input = h('input', {type: 'file', multiple: true, hidden: true})
+    const input = h('input', {type: 'file', multiple, accept, hidden: true})
     if (directory) input.webkitdirectory = true
     const finish = files => (input.remove(), resolve(files))
     input.addEventListener('change', () => finish([...input.files]))
@@ -135,6 +176,7 @@ export const drawCreated = (tree, blobs) => tree.local.length > 0 && h('div', {c
 const svg = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
 const ICONS = {
   download: svg('<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/>'),
+  close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   keyboard: svg('<rect x="2.500" y="6" width="19" height="12.500" rx="2"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M6.500 14.500h.01M17.500 14.500h.01M10 14.500h4"/>', 20),
   runAll: svg('<path d="M5 6v12l7.500-6zM13 6v12l7.500-6z"/>', 15),
   stop: svg('<rect x="6.500" y="6.500" width="11" height="11" rx="1.500"/>', 15),

@@ -1,11 +1,12 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, shortcutsButton, sidebarToggle, menu, askName, choose, pickFiles, editInPlace} from './ui.js'
+import {drawCreated, shortcutsButton, sidebarToggle, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
-import {FOLDERS, evaluationTemplate, notebookTemplate} from './template.js'
+import {FOLDERS, notebookTemplate} from './template.js'
+import {pickEvaluation} from './setup.js'
 import {zip} from './zip.js'
 import {backupBox, backupNotice, follow, touch} from './backup.js'
 import {Overview} from './overview.js'
@@ -16,8 +17,8 @@ import {relays, turn} from './config.js'
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`
 const byName = new Intl.Collator('fr', {numeric: true}).compare
 
-/** @param exercises fichiers choisis à la création depuis le modèle, sinon undefined */
-export async function startTeacher(app, session, exercises) {
+/** @param setup {files, evaluation} choisis à la création depuis le modèle, sinon undefined */
+export async function startTeacher(app, session, setup) {
   session.withdrawn ??= []
   session.unshown ??= [] // notebooks montrés en direct puis retirés : les apprenants effacent leur copie
   session.folders ??= [] // [{id, name, path, collapsed}] ; path : répertoire d'origine sur le disque
@@ -43,7 +44,9 @@ export async function startTeacher(app, session, exercises) {
   const identity = await importUserIdentity(session.key)
   const accepted = uid => Object.hasOwn(session.learners, uid)
   const present = () => [...online].filter(accepted)
-  const inFolder = id => session.notebooks.filter(n => (n.folder ?? null) === id)
+  /** Le fichier d'évaluation : distribué comme un notebook, mais absent des répertoires et des listes. */
+  const evaluation = () => session.notebooks.find(n => n.evaluation)
+  const inFolder = id => session.notebooks.filter(n => !n.evaluation && (n.folder ?? null) === id)
   const folderName = id => session.folders.find(f => f.id === id)?.name ?? null
   /** Notebooks dans l'ordre affiché : répertoire par répertoire, puis ceux qui n'en ont pas. */
   const ordered = () => [...session.folders.map(f => f.id), null].flatMap(inFolder)
@@ -62,7 +65,7 @@ export async function startTeacher(app, session, exercises) {
   const blobs = new Blobs('prof/' + session.id)
   const tree = new FileTree('prof/' + session.id, blobs, {
     course: () => session.files.map(f => ({path: pathIn(folderName(f.folder), f.name), hash: f.hash})),
-    notebooks: () => session.notebooks.filter(n => own.has(n.id)).map(n => ({path: notebookPath(folderName(n.folder), n.title), doc: own.get(n.id).doc})),
+    notebooks: () => session.notebooks.filter(n => own.has(n.id) && !n.evaluation).map(n => ({path: notebookPath(folderName(n.folder), n.title), doc: own.get(n.id).doc})),
     onChange: () => draw()
   })
   const hashes = () => [...session.files.flatMap(f => [f.hash, f.given]), ...tree.hashes()].filter(Boolean)
@@ -163,7 +166,7 @@ export async function startTeacher(app, session, exercises) {
   // Le manifeste porte aussi les noms et le rangement ; le contenu n'est envoyé que s'il est réclamé.
   const sendManifest = target => link.sendControl({
     t: 'manifest',
-    given: ordered().filter(n => n.version).map(n => ({source: n.id, version: n.version, title: n.title, folder: folderName(n.folder)})),
+    given: [...ordered(), evaluation()].filter(n => n?.version).map(n => ({source: n.id, version: n.version, title: n.title, folder: folderName(n.folder), evaluation: n.evaluation})),
     files: session.files.filter(f => f.given).map(f => ({id: f.id, name: f.name, folder: folderName(f.folder), hash: f.given, size: f.size})),
     withdrawn: session.withdrawn
   }, target)
@@ -237,6 +240,7 @@ export async function startTeacher(app, session, exercises) {
 
   /** Dit au formateur qui voit ce notebook et qui peut le modifier. */
   function audience(n) {
+    if (n.evaluation) return 'Le fichier que chaque apprenant remplit. Pour changer les questions, remplacez-le depuis la barre de gauche.'
     const copies = n.version && `Chaque apprenant a sa propre copie, que lui et vous pouvez modifier${own.get(n.id).modified ? '. Vos derniers changements ne lui ont pas été envoyés' : ''}.`
     if (n.live) return `En direct : les apprenants le suivent et en gardent une copie, en lecture seule. ${copies ? 'Ils ont aussi un exemplaire modifiable.' : 'Vous seul pouvez le modifier.'}`
     if (copies) return `Votre original. ${copies}`
@@ -255,11 +259,16 @@ export async function startTeacher(app, session, exercises) {
 
   function remove(list, what, files = []) {
     if (list.length + files.length && !confirm(`Supprimer ${what} de cette formation ? Les fichiers de votre disque ne sont pas touchés.${consequences(list)}`)) return false
+    drop(list, files)
+    return true
+  }
+
+  function drop(list, files = []) {
     withdraw(list, files)
     session.files = session.files.filter(f => !files.includes(f))
     for (const n of list) {
       const nb = own.get(n.id)
-      if (workspace.key === 'prof/' + n.id) workspace.empty(h('p', {}, 'Notebook supprimé.'))
+      if (workspace.key === 'prof/' + n.id) workspace.empty(h('p', {}, isText(nb.doc) ? 'Fichier supprimé.' : 'Notebook supprimé.'))
       nb.kernel.stop()
       nb.share.close()
       nb.erase()
@@ -267,7 +276,6 @@ export async function startTeacher(app, session, exercises) {
     }
     session.notebooks = session.notebooks.filter(n => !list.includes(n))
     changed()
-    return true
   }
 
   const pendingFile = f => !f.reserved && f.given !== f.hash
@@ -383,7 +391,7 @@ export async function startTeacher(app, session, exercises) {
    */
   async function importFiles(files, target, into) {
     const nameOf = f => f.webkitRelativePath || f.name
-    const visible = files.filter(f => !nameOf(f).split('/').some(part => /^\.|^__pycache__$|^Thumbs\.db$|^desktop\.ini$/i.test(part)))
+    const visible = files.filter(f => !nameOf(f).split('/').some(part => HIDDEN.test(part)))
     const notebooks = visible.filter(f => /\.ipynb$/i.test(f.name)).sort((a, b) => byName(nameOf(a).replace(/\.ipynb$/i, ''), nameOf(b).replace(/\.ipynb$/i, '')))
     if (!files.length) return
     const added = [], differing = [], failed = []
@@ -478,15 +486,13 @@ export async function startTeacher(app, session, exercises) {
     show('prof', n.id)
   }
 
-  /** EspaceProf est montré en direct, EspaceFormation et EspaceEvaluation sont distribués d'office ; les exercices attendent votre choix. */
-  async function applyTemplate(files) {
-    const [teacher, course, evaluation, exercises] = [FOLDERS.teacher, FOLDERS.course, FOLDERS.evaluation, FOLDERS.exercises].map(name => makeFolder(name))
+  /** EspaceProf est montré en direct, EspaceFormation et l'évaluation sont distribués d'office ; les exercices attendent votre choix. */
+  async function applyTemplate({files, evaluation}) {
+    const [teacher, course, exercises] = [FOLDERS.teacher, FOLDERS.course, FOLDERS.exercises].map(name => makeFolder(name))
     const mine = await add('notebook_prof', teacher.id, doc => loadIpynb(doc, notebookTemplate))
     setLive(mine, true)
-    push([
-      await add('mon_notebook', course.id, doc => loadIpynb(doc, notebookTemplate)),
-      await add('evaluation.txt', evaluation.id, doc => loadIpynb(doc, {text: evaluationTemplate(session.title)}))
-    ])
+    push([await add('mon_notebook', course.id, doc => loadIpynb(doc, notebookTemplate))])
+    if (evaluation) await setEvaluation(evaluation)
     show('prof', session.notebooks[0].id)
     if (!files.length) return showNotice(`Le répertoire ${exercises.name} est vide. Pour le remplir : ⋯ puis « Importer un répertoire ici… ».`)
     await importFiles(files, undefined, exercises)
@@ -494,36 +500,78 @@ export async function startTeacher(app, session, exercises) {
     await distribute(exercises.id)
   }
 
-  // --- évaluations ---
-  const texts = () => ordered().filter(n => n.version && isText(own.get(n.id).doc))
+  // --- évaluation ---
   const fileSafe = name => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim() || 'Sans nom'
+  /** L'exemplaire d'un apprenant. */
+  const theirs = l => (n => n && l.notebooks.find(x => x.source === n.id))(evaluation())
+  /** Vrai si l'apprenant a écrit quelque chose. */
+  const isAnswered = text => Boolean(text.trim()) && text.trim() !== (own.get(evaluation().id).sent.get('content') ?? '').trim()
+  /** Apprenants qui ont écrit dans leur évaluation. */
+  const answers = () => Object.entries(session.learners).filter(([uid, l]) => {
+    const copy = theirs(l)
+    const doc = copy && remote.get(`${uid}/${copy.id}`)?.doc
+    return doc && isText(doc) && isAnswered(contentOf(doc))
+  })
+
+  async function setEvaluation({name, text}) {
+    const n = await add(name, null, doc => loadIpynb(doc, {text}))
+    n.evaluation = true
+    push([n])
+  }
+
+  /** Demande confirmation si des réponses ne pourraient plus être collectées. */
+  const giveUpAnswers = () => (n => !n || confirm(`${n > 1 ? `${n} apprenants ont déjà écrit dans leur évaluation. Leurs réponses ne pourront plus être collectées` : 'Un apprenant a déjà écrit dans son évaluation. Ses réponses ne pourront plus être collectées'} : cliquez d’abord sur « Collecter les évaluations » si vous voulez les garder.\n\nContinuer quand même ?`))(answers().length)
+
+  async function importEvaluation() {
+    const file = await pickEvaluation()
+    if (!file) return
+    const old = evaluation()
+    if (old && contentOf(own.get(old.id).doc) === file.text) return showNotice('Ce fichier d’évaluation est déjà en place.', 8)
+    if (old && !giveUpAnswers()) return
+    if (old) drop([old])
+    await setEvaluation(file)
+    showNotice('Fichier d’évaluation en place : chaque apprenant a un bouton « Évaluer la formation ».', 8)
+  }
+
+  function removeEvaluation() {
+    const n = evaluation()
+    if (answers().length ? giveUpAnswers() : confirm(`Supprimer « ${n.title} » ? Les apprenants n’auront plus le bouton « Évaluer la formation ».`)) drop([n])
+  }
 
   async function collect() {
-    const files = [], used = new Set(), missing = new Set(), blank = new Set()
+    const files = [], used = new Set(), missing = [], blank = []
     for (const [uid, l] of Object.entries(session.learners).sort(([, a], [, b]) => byName(a.name, b.name))) {
-      for (const n of texts()) {
-        const theirs = l.notebooks.find(x => x.source === n.id)
-        const doc = theirs && (await openRemote(uid, theirs.id)).doc
-        if (!doc || !isText(doc)) {
-          missing.add(l.name)
-          continue
-        }
-        const text = contentOf(doc)
-        if (text.trim() === own.get(n.id).sent.get('content').trim()) blank.add(l.name)
-        const base = `${fileSafe(l.name)}_${fileSafe(n.title.replace(/\.txt$/i, '')).replace(/^evaluation$/i, 'évaluation')}`
-        let name = base
-        for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})`
-        used.add(name.toLowerCase())
-        files.push({name: name + '.txt', text: text.replace(/\r?\n/g, '\r\n')})
+      const copy = theirs(l)
+      const doc = copy && (await openRemote(uid, copy.id)).doc
+      if (!doc || !isText(doc)) {
+        missing.push(l.name)
+        continue
       }
+      const text = contentOf(doc)
+      if (!isAnswered(text)) blank.push(l.name)
+      const base = `${fileSafe(l.name)}_évaluation`
+      let name = base
+      for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})`
+      used.add(name.toLowerCase())
+      files.push({name: name + '.txt', text: text.replace(/\r?\n/g, '\r\n')})
     }
     if (!files.length) return showNotice('Aucune évaluation à collecter pour l’instant.', 8)
     download(`${fileSafe(session.title)}_évaluations.zip`, zip(files), 'application/zip')
     showNotice([
       `${plural(files.length, 'fichier')} dans l’archive`,
-      blank.size > 0 && `non rempli : ${[...blank].join(', ')}`,
-      missing.size > 0 && `jamais reçu : ${[...missing].join(', ')}`
+      blank.length > 0 && `non rempli : ${blank.join(', ')}`,
+      missing.length > 0 && `jamais reçu : ${missing.join(', ')}`
     ].filter(Boolean).join(' ; ') + '.')
+  }
+
+  /** Les formations créées avant ce bouton rangeaient l'évaluation dans un répertoire à part. */
+  function adoptOldEvaluation() {
+    const folder = session.folders.find(f => f.name === 'EspaceEvaluation')
+    const n = folder && !evaluation() && session.notebooks.find(n => n.folder === folder.id && n.version && /^evaluation\.txt$/i.test(n.title))
+    if (!n) return
+    Object.assign(n, {evaluation: true, folder: null})
+    if (family(folder.id).size === 1 && !inFolder(folder.id).length && !filesIn(folder.id).length) session.folders = session.folders.filter(f => f !== folder)
+    save()
   }
 
   async function newFolder() {
@@ -649,7 +697,7 @@ export async function startTeacher(app, session, exercises) {
       return {
         uid, name: l.name, online: online.has(uid), hand: p?.hand, key, r, nb: n?.id,
         cell: p?.nb === n?.id ? p?.cell : null,
-        elsewhere: p && p.nb !== n?.id ? (l.notebooks.find(x => x.id === p.nb)?.title ?? 'votre notebook en direct') : null
+        elsewhere: p && p.nb !== n?.id ? (p.nb && p.nb === theirs(l)?.id ? 'l’évaluation' : l.notebooks.find(x => x.id === p.nb)?.title ?? 'votre notebook en direct') : null
       }
     })
     learners.sort((a, b) => b.online - a.online || byName(a.name, b.name))
@@ -663,7 +711,7 @@ export async function startTeacher(app, session, exercises) {
       const n = session.notebooks.find(n => n.id === id)
       const {doc, kernel, share, status} = own.get(id)
       workspace.open({
-        key: 'prof/' + id, title: n.title, context: audience(n), doc, awareness: share.awareness, status, exportable: true,
+        key: 'prof/' + id, title: n.title, context: audience(n), doc, awareness: share.awareness, status, readOnly: n.evaluation, exportable: true,
         controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text)}
       })
     } else {
@@ -752,13 +800,31 @@ export async function startTeacher(app, session, exercises) {
         h('i', {className: 'dot'}), h('span', {className: 'label'}, l.name),
         p?.hand && h('strong', {className: 'hand'}, 'Demande de l’aide'),
         h('span', {className: 'caret'}, all ? '▾' : '▸')),
-      l.notebooks.filter(n => all || n.id === here).map(n => {
+      l.notebooks.filter(n => (all || n.id === here) && n !== theirs(l)).map(n => {
         const r = remote.get(`${uid}/${n.id}`)
         return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {}, 'ici'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
       }))
   }
 
-  const collectButton = h('button', {onclick: collect, title: 'Un fichier zip avec l’évaluation de chaque apprenant'}, 'Collecter les évaluations')
+  const answered = h('span', {className: 'badge'})
+  const collectButton = h('button', {onclick: collect}, 'Collecter les évaluations', answered)
+
+  function drawEvaluation() {
+    const n = evaluation()
+    collectButton.hidden = !n
+    if (!n) return h('section', {}, h('h3', {}, 'Évaluation'),
+      h('button', {className: 'import', onclick: importEvaluation}, 'Importer un fichier d’évaluation…'),
+      h('p', {className: 'hint'}, 'Les apprenants auront alors un bouton « Évaluer la formation ».'))
+    const done = answers().length, total = Object.keys(session.learners).length
+    answered.textContent = `${done} sur ${total}`
+    collectButton.title = `${plural(done, 'apprenant')} sur ${total} ${done > 1 ? 'ont' : 'a'} écrit dans son évaluation. Cliquez pour les télécharger toutes dans un fichier zip.`
+    return h('section', {}, h('h3', {}, 'Évaluation'), h('div', {className: 'own'},
+      item('prof/' + n.id, n.title, () => show('prof', n.id)),
+      more(n.title, e => menu(e.currentTarget, [
+        ['Remplacer le fichier…', importEvaluation],
+        ['Supprimer…', removeEvaluation, true]
+      ]), n.id)))
+  }
 
   function draw() {
     drawOverview()
@@ -769,7 +835,6 @@ export async function startTeacher(app, session, exercises) {
     const learners = Object.entries(session.learners).sort(([a, x], [b, y]) => online.has(b) - online.has(a) || byName(x.name, y.name))
     toggle.notify(waiting.size + present().filter(uid => presence.get(uid)?.hand).length)
     const loose = inFolder(null)
-    collectButton.hidden = !learners.length || !texts().length
     const firstGiven = ordered().find(n => n.version)
     sidebar.replaceChildren(...[
       waiting.size > 0 && h('section', {className: 'waiting'},
@@ -784,6 +849,7 @@ export async function startTeacher(app, session, exercises) {
         (loose.length > 0 || filesIn(null).length > 0) && h('div', {className: 'folder'},
           session.folders.length > 0 && h('p', {className: 'hint'}, 'Sans répertoire'), drawActions(null), loose.map(drawNotebook), drawFiles(null)),
         drawCreated(tree, blobs)),
+      drawEvaluation(),
       h('section', {},
         h('div', {className: 'section-head'}, h('h3', {}, `Apprenants (${present().length} en ligne)`),
           firstGiven && learners.length > 0 && h('button', {
@@ -800,7 +866,10 @@ export async function startTeacher(app, session, exercises) {
     e.target.textContent = 'Lien copié'
     setTimeout(() => (e.target.textContent = 'Copier le lien d’invitation'), 2000)
   }
+  adoptOldEvaluation()
   await Promise.all(session.notebooks.map(n => openOwn(n)))
+  // Le compte des évaluations remplies tient aussi compte des absents.
+  await Promise.all(Object.entries(session.learners).map(([uid, l]) => theirs(l) && openRemote(uid, theirs(l).id)))
   document.title = session.title + ' · Belay'
   app.replaceChildren(h('div', {className: 'layout'},
     h('header', {className: 'top'},
@@ -813,7 +882,7 @@ export async function startTeacher(app, session, exercises) {
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, workspace.el))
   const first = ordered()[0]
   follow({session, blobs, hashes})
-  if (exercises) await applyTemplate(exercises)
+  if (setup) await applyTemplate(setup)
   else if (first) show('prof', first.id)
   else {
     workspace.empty(h('h2', {}, 'Importez vos notebooks'),

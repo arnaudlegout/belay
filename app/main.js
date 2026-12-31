@@ -4,9 +4,9 @@ import {startTeacher} from './teacher.js'
 import {startLearner} from './learner.js'
 import {newId} from './notebook.js'
 import {forgetPending} from './store.js'
-import {authorize, backup, backupBox, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, ready, repair, restore, saved, supported} from './backup.js'
+import {authorize, backup, backupBox, browserName, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, ready, repair, restore, saved, supported} from './backup.js'
 import {Blobs} from './files.js'
-import {pickFiles} from './ui.js'
+import {setupPage} from './setup.js'
 import {FOLDERS} from './template.js'
 
 const app = document.getElementById('app')
@@ -79,6 +79,19 @@ const when = t => new Date(t).toLocaleString('fr', {dateStyle: 'short', timeStyl
 const date = t => (t ? when(t) : 'date inconnue')
 const TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>'
 
+/** Hors de Chrome : dire d'abord quoi faire, puis pourquoi. Une page ne peut pas ouvrir un autre navigateur. */
+function useChrome() {
+  const copied = h('span', {role: 'status'})
+  const copy = h('button', {className: 'primary', onclick: async () => {
+    await navigator.clipboard.writeText(location.origin + location.pathname)
+    copied.textContent = 'Adresse copiée : collez-la dans Chrome.'
+  }}, 'Copier l’adresse pour l’ouvrir dans Chrome')
+  return h('section', {className: 'warning', role: 'alert'}, h('h2', {}, 'Formateur : utilisez Chrome'),
+    h('p', {}, `Seul Chrome sauvegarde vos formations. Belay ne fonctionne que partiellement dans ${browserName} : effacer les données du navigateur y supprime tout.`),
+    h('div', {className: 'row'}, copy, h('a', {href: 'https://www.google.com/chrome/', target: '_blank', rel: 'noopener'}, 'Installer Chrome'), copied),
+    sessions().length > 0 && h('p', {className: 'hint'}, `Les formations déjà créées ici restent dans ${browserName}. Vos apprenants, eux, peuvent garder leur navigateur.`))
+}
+
 function home() {
   const title = h('input', {placeholder: 'Python pour la data, janvier 2027', required: true, id: 'title', pattern: '.*\\S.*'})
 
@@ -90,11 +103,17 @@ function home() {
     if (existing) return (location.hash = 'prof=' + existing.id)
     const kept = entries.find(e => plain(e.index.session.title) === plain(title.value))
     if (kept) return reopen(kept)
-    // Le sélecteur doit s'ouvrir dans la foulée du clic, avant toute attente.
-    const exercises = fromTemplate ? await pickFiles({directory: true}) : undefined
-    const session = await newSession(title.value)
-    history.pushState(null, '', '#prof=' + session.id) // sans recharger : les fichiers choisis seraient perdus
-    await openTeacher(session.id, exercises)
+    const name = title.value
+    const start = async setup => {
+      const session = await newSession(name)
+      // Sans recharger : les fichiers choisis seraient perdus.
+      history[setup ? 'replaceState' : 'pushState'](null, '', '#prof=' + session.id)
+      await openTeacher(session.id, setup)
+    }
+    if (!fromTemplate) return start()
+    history.pushState(null, '', '#preparer') // le bouton « Précédent » ramène à l'accueil
+    app.replaceChildren(setupPage(name.trim(), {onCreate: setup => start(setup).catch(failed), onCancel: () => history.back()}))
+    scrollTo(0, 0)
   }
 
   /** Remet une formation sauvegardée dans le navigateur, puis l'ouvre. */
@@ -123,7 +142,7 @@ function home() {
   /** Un clic ouvre la version du navigateur ou, si elle n'y est plus, celle de la sauvegarde. */
   const row = (s, here, entry) => h('li', {},
     h('a', here ? {href: '#prof=' + s.id} : {href: '#', onclick: e => (e.preventDefault(), reopen(entry).catch(e => message('Reprise impossible', String(e.message || e))))}, s.title,
-      h('small', {}, `${count(s.notebooks.length, 'notebook')}, ${count(Object.keys(s.learners).length, 'apprenant')}`),
+      h('small', {}, `${count(s.notebooks.filter(n => !n.evaluation).length, 'notebook')}, ${count(Object.keys(s.learners).length, 'apprenant')}`),
       h('small', {className: 'versions'},
         h('span', {}, 'Navigateur : ' + (here ? date(modifiedAt(s.id)) : 'absente')),
         backup.enabled && backup.granted && h('span', {}, 'Sauvegarde : ' + (entry ? date(entry.index.modified) : 'aucune')))),
@@ -194,9 +213,8 @@ function home() {
   app.replaceChildren(h('main', {className: 'home'},
     h('h1', {}, 'Belay'),
     h('p', {className: 'lead'}, 'Des notebooks Python qui tournent dans le navigateur de chacun, reliés à celui du formateur.'),
+    !supported && useChrome(),
     mine,
-    !supported && h('section', {className: 'warning', role: 'alert'}, h('h2', {}, 'Formateur : vos formations n’existent que dans ce navigateur'),
-      h('p', {}, 'Tout leur contenu est enregistré dans l’espace de stockage du navigateur. Si vous l’effacez, par exemple en même temps que les cookies, vous perdez tout. Chrome permet de garder en plus une sauvegarde en dehors du navigateur : même après un effacement ou un plantage, vous rouvrez votre formation comme si de rien n’était.')),
     h('section', {}, h('h2', {}, 'Nouvelle formation'),
       h('form', {onsubmit: create(true)},
         h('div', {className: 'row'}, h('label', {htmlFor: 'title'}, 'Nom de la formation'), title),
@@ -204,15 +222,15 @@ function home() {
           h('div', {className: 'kind'}, h('button', {className: 'primary'}, 'Créer une formation Elara'),
             h('p', {}, 'Les répertoires sont déjà prêts :'),
             h('ul', {}, h('li', {}, `${FOLDERS.teacher} : votre notebook, suivi en direct`), h('li', {}, `${FOLDERS.course} : un notebook pour chaque apprenant`),
-              h('li', {}, `${FOLDERS.evaluation} : le fichier d’évaluation`), h('li', {}, `${FOLDERS.exercises} : vos exercices`)),
-            h('p', {}, 'Belay vous demande ensuite le répertoire de vos exercices. Ils restent sur votre machine, même si le navigateur parle de les « importer ».')),
+              h('li', {}, `${FOLDERS.exercises} : vos exercices`)),
+            h('p', {}, 'L’étape suivante vous propose d’importer vos exercices et votre fichier d’évaluation.')),
           h('div', {className: 'kind'}, h('button', {type: 'button', onclick: create(false)}, 'Créer une formation vide'),
             h('p', {}, 'La session démarre sans aucun répertoire ni notebook. Vous ajoutez tout vous-même.'))))),
     supported && autosave,
     h('p', {className: 'note'}, 'Vous êtes apprenant ? Ouvrez le lien envoyé par votre formateur.')))
 }
 
-async function openTeacher(id, exercises) {
+async function openTeacher(id, setup) {
   const raw = localStorage[PREFIX + id]
   if (!raw) return message('Formation introuvable', 'Elle n’est pas dans ce navigateur. Si vous aviez activé la sauvegarde automatique, rouvrez-la depuis l’accueil.')
   if (!(await onlyTab(PREFIX + id))) return message('Déjà ouverte', 'Cette formation est ouverte dans un autre onglet.')
@@ -226,7 +244,7 @@ async function openTeacher(id, exercises) {
     })
     await repair(session)
   }
-  return startTeacher(app, session, exercises)
+  return startTeacher(app, session, setup)
 }
 
 function message(title, text) {
@@ -247,8 +265,9 @@ async function main() {
   return startLearner(app, {id, secret, teacher})
 }
 
-main().catch(e => {
+function failed(e) {
   console.error(e)
   message('Belay n’a pas pu démarrer', String(e.message || e))
-})
+}
+main().catch(failed)
 

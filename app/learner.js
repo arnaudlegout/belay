@@ -40,7 +40,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   const blobs = new Blobs('learner/' + id)
   const tree = new FileTree('learner/' + id, blobs, {
     course: () => me.files.map(f => ({path: pathIn(f.folder, f.name), hash: f.hash})),
-    notebooks: () => me.notebooks.filter(n => !n.archived && own.has(n.id)).map(n => ({path: notebookPath(n.folder, n.title), doc: own.get(n.id).doc})),
+    notebooks: () => me.notebooks.filter(n => !n.archived && !n.evaluation && own.has(n.id)).map(n => ({path: notebookPath(n.folder, n.title), doc: own.get(n.id).doc})),
     onChange: () => draw()
   })
   const received = new Set() // empreintes déjà sur cette machine
@@ -96,6 +96,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   const {userId} = await link.room.getSelf()
   const toTeacher = m => connected && welcomed && link.sendControl(m, teacher)
   const sendList = () => toTeacher({t: 'notebooks', list: me.notebooks.filter(n => !n.archived).map(({id, source, title}) => ({id, source, title, text: own.has(id) && isText(own.get(id).doc)}))})
+  const evaluation = () => me.notebooks.find(n => n.evaluation && !n.archived) // ouverte par son bouton, absente de la barre de gauche
   const current = source => me.notebooks.find(n => n.source === source && !n.archived)
 
   async function onControl(m) {
@@ -111,7 +112,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       tellWhere()
     }
     if (m.t === 'manifest') {
-      catalog = new Map(m.given.map((g, order) => [g.source, {title: g.title, folder: g.folder, order}]))
+      catalog = new Map(m.given.map((g, order) => [g.source, {title: g.title, folder: g.folder, order, evaluation: Boolean(g.evaluation)}]))
       arrange()
       const updated = new Map([...me.files.filter(f => !m.withdrawn.includes(f.id)), ...m.files].map(f => [pathIn(f.folder, f.name), f]))
       const moved = new Set(m.files.map(f => f.id))
@@ -174,7 +175,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   async function archive(n, reason) {
     if (!n) return
     const {doc} = own.get(n.id)
-    if (workspace.key === 'own/' + n.id) workspace.empty(h('p', {}, 'Le formateur a retiré ce notebook. Si vous l’aviez modifié, votre version est dans les archives.'))
+    if (workspace.key === 'own/' + n.id) workspace.empty(h('p', {}, 'Le formateur a retiré ce contenu. Si vous l’aviez modifié, votre version est dans les archives.'))
     if ((await digest(contentOf(doc))) === n.digest) {
       const nb = own.get(n.id)
       nb.kernel.stop()
@@ -205,7 +206,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     receiving.delete(nbId)
     arrange()
     sendList()
-    if (wasOpen || !workspace.key || pendingOpen === source) show('own', nbId)
+    if (wasOpen || (!workspace.key && !n.evaluation) || pendingOpen === source) show('own', nbId)
     if (pendingOpen === source) pendingOpen = null
   }
 
@@ -249,8 +250,9 @@ export async function startLearner(app, {id, secret, teacher}) {
     focused = null
     if (kind === 'own') {
       const {doc, kernel, share, status} = own.get(nbId)
+      const n = me.notebooks.find(n => n.id === nbId)
       workspace.open({
-        key: 'own/' + nbId, title: me.notebooks.find(n => n.id === nbId).title, context: 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
+        key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? 'Votre évaluation de la formation. Écrivez vos réponses dans le texte : votre formateur les reçoit au fur et à mesure.' : 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
         doc, awareness: share.awareness, status, exportable: true, onFocus,
         controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text)}
       })
@@ -273,9 +275,9 @@ export async function startLearner(app, {id, secret, teacher}) {
     h('button', {className: 'item', ariaCurrent: workspace.key === key ? 'true' : null, onclick}, h('span', {className: 'label'}, label), ...extra)
 
   const collapsed = new Set()
-  const folders = () => [...new Set([...me.notebooks.filter(n => !n.archived), ...me.files].map(n => n.folder ?? null))].sort((a, b) => (a === null) - (b === null))
+  const folders = () => [...new Set([...me.notebooks.filter(n => !n.archived && !n.evaluation), ...me.files].map(n => n.folder ?? null))].sort((a, b) => (a === null) - (b === null))
   function drawFolder(name) {
-    const list = me.notebooks.filter(n => !n.archived && (n.folder ?? null) === name).map(n => item('own/' + n.id, n.title, () => show('own', n.id)))
+    const list = me.notebooks.filter(n => !n.archived && !n.evaluation && (n.folder ?? null) === name).map(n => item('own/' + n.id, n.title, () => show('own', n.id)))
     list.push(...me.files.filter(f => (f.folder ?? null) === name).map(f =>
       h('button', {className: 'item file', title: 'Télécharger', disabled: !received.has(f.hash), onclick: async () => download(f.name.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')},
         h('span', {className: 'label'}, f.name), h('small', {}, received.has(f.hash) ? sizeText(f.size) : 'en attente'))))
@@ -299,6 +301,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       : 'Formateur non connecté, travail enregistré ici'
     help.textContent = hand ? 'Annuler la demande d’aide' : 'Demander de l’aide'
     help.disabled = !welcomed
+    evaluate.hidden = !evaluation()
     sidebar.replaceChildren(...[
       h('section', {}, h('h3', {}, 'Notebooks du formateur'),
         live.size ? me.live.filter(n => live.has(n.id)).map(n => item('live/' + n.id, n.title, () => show('live', n.id),
@@ -325,12 +328,13 @@ export async function startLearner(app, {id, secret, teacher}) {
     toTeacher({t: 'hand', up: hand})
     draw()
   }})
+  const evaluate = h('button', {hidden: true, onclick: () => show('own', evaluation().id)}, 'Évaluer la formation')
   for (const n of me.notebooks) await openOwn(n)
   for (const n of me.live) await openLive(n)
   app.replaceChildren(h('div', {className: 'layout'},
-    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, help, shortcutsButton()),
+    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, evaluate, help, shortcutsButton()),
     sidebar, workspace.el))
-  const first = me.notebooks.find(n => !n.archived)
+  const first = me.notebooks.find(n => !n.archived && !n.evaluation)
   if (first) show('own', first.id)
   else workspace.empty(h('h2', {}, `Bonjour ${me.name}`), h('p', {}, 'Vos notebooks apparaîtront ici dès que le formateur les distribuera.'))
   sendList()

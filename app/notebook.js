@@ -1,5 +1,5 @@
 // Modèle d'un notebook ou d'un fichier texte : un Y.Doc chacun, import/export .ipynb.
-// Un fichier texte (évaluation) suit le même chemin qu'un notebook : son contenu s'écrit {text: '…'}.
+// Un fichier texte (dont l'évaluation) suit le même chemin qu'un notebook : son contenu s'écrit {text: '…'}.
 import {Y} from '../vendor/belay-vendor.js'
 
 export const newId = () => crypto.randomUUID().slice(0, 8)

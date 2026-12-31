@@ -33,7 +33,12 @@ input:not([type]) { font: inherit; padding: 7px 10px; border: 1px solid #aab2bf;
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px }
 .kind { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; font-size: 13px }
 .kind button { font-size: 14px; padding: 8px 12px; white-space: normal } .kind p, .kind ul { margin: 0 } .kind ul { padding-left: 18px }
-.warning { padding: 14px 16px; border-radius: 8px; background: var(--red-soft); border-left: 4px solid var(--red) } .warning h2 { margin: 0 0 4px; color: var(--red) } .warning p { margin: 0 }
+.step { padding: 14px 16px; margin-bottom: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px } .home .step h2 { margin-top: 0 } .step p { margin: 0 }
+.chosen { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: var(--muted) } .chosen[data-done=true] { color: var(--pine); font-weight: 600 }
+.setup-actions { margin-top: 20px } .setup-actions button { font-size: 14px; padding: 8px 14px }
+.badge { display: inline-block; min-width: 58px; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: var(--pine-soft); color: var(--pine); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums }
+.sidebar .import { margin: 0 8px 6px }
+.warning { padding: 14px 16px; border-radius: 8px; background: var(--red-soft); border-left: 4px solid var(--red) } .home .warning h2 { margin: 0 0 4px; font-size: 20px; color: var(--red) } .warning p { margin: 0 }
 .home .inactive { margin-top: 32px; padding: 14px 16px; border-radius: 8px; background: var(--amber-soft) } .home .inactive h2 { margin-top: 0 }
 @media (max-width: 560px) { .kinds { grid-template-columns: 1fr } }
 .sessions a { flex: 1; min-width: 0; text-decoration: none; display: block; padding: 10px 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; color: var(--pine); font-weight: 600 }
@@ -60,6 +65,7 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 .home section .row { margin-top: 10px }
 .notices { grid-area: notice }
 .backup-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 16px; background: var(--red-soft); color: var(--red); font-weight: 600; border-bottom: 1px solid var(--line) }
+.backup-notice .icon-button { margin-left: auto; color: var(--red) }
 .notice { margin: 0; padding: 8px 16px; background: var(--amber-soft); color: #7a3500 }
 
 .sidebar { grid-area: side; overflow-y: auto; padding: 14px 12px; border-right: 1px solid var(--line); background: var(--paper) }

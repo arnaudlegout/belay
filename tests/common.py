@@ -1,4 +1,4 @@
-import contextlib, functools, json, os, pathlib, sys, threading, time, http.server
+import base64, contextlib, functools, json, os, pathlib, sys, threading, time, http.server
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -19,11 +19,29 @@ def site():
 T0 = time.time()
 def step(msg): print(f"[{time.time()-T0:5.1f}s] {msg}")
 
+# Les sélecteurs de Chrome ne se pilotent pas : ils rendent ici un répertoire du navigateur (OPFS), qui a la même interface.
+# window.picks note les identifiants demandés. choose_dir et choose_text préparent ce que l'utilisateur va choisir.
+PICKERS = """(() => {
+  const dir = async name => (await navigator.storage.getDirectory()).getDirectoryHandle(name, {create: true})
+  const first = async (id, name) => { (window.picks ??= []).push(id); for await (const e of (await dir(name)).values()) return e; throw new DOMException('', 'AbortError') }
+  window.showDirectoryPicker = async ({id}) => id === 'belay' ? ((window.picks ??= []).push(id), dir('Belay')) : first(id, 'disque')
+  window.showOpenFilePicker = async ({id}) => [await first(id, 'texte')]
+})()"""
+FILL = """async ([where, files]) => { const top = await navigator.storage.getDirectory(); await top.removeEntry(where, {recursive: true}).catch(() => {})
+  const base = await top.getDirectoryHandle(where, {create: true})
+  for (const [path, data] of Object.entries(files)) { const parts = path.split('/'), name = parts.pop(); let d = base
+    for (const p of parts) d = await d.getDirectoryHandle(p, {create: true})
+    const w = await (await d.getFileHandle(name, {create: true})).createWritable(); await w.write(Uint8Array.from(atob(data), c => c.charCodeAt(0))); await w.close() } }"""
+b64 = lambda data: base64.b64encode(data).decode()
+def choose_dir(page, root): page.evaluate(FILL, ["disque", {f.relative_to(root.parent).as_posix(): b64(f.read_bytes()) for f in root.rglob("*") if f.is_file()}])
+def choose_text(page, name=None, data=b""): page.evaluate(FILL, ["texte", {name: b64(data)} if name else {}])
+
 def new_page(browser, name, problems):
     page = browser.new_context(viewport={"width": 1360, "height": 850}, locale="fr-FR").new_page()
     page.on("pageerror", lambda e: problems.append(f"{name}: {e}"))
     page.on("console", lambda m: m.type in ("error", "warning") and "WebSocket" not in m.text and print(f"   ({name} console) {m.text[:300]}"))
     page.on("dialog", lambda d: d.accept())
+    page.add_init_script(PICKERS)
     return page
 
 def notebook(*cells):

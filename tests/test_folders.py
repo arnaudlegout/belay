@@ -17,9 +17,8 @@ with site() as (browser, url):
     names = lambda p: p.locator(".folder-name .label").all_inner_texts()
     folder = lambda n: prof.locator(".folder", has=prof.locator(".folder-name .label", has_text=__import__("re").compile(f"^{n}$")))
     def import_dir():
-        with prof.expect_file_chooser() as fc:
-            prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
-        fc.value.set_files(root)
+        choose_dir(prof, root)
+        prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
     import_dir()
     expect(prof.locator(".notice")).to_contain_text("5 notebooks ajoutés", timeout=10_000)
     step(f"{names(prof)} {items(prof)} | {prof.locator('.notice').inner_text()}")

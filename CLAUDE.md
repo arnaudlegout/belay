@@ -1,0 +1,64 @@
+# Belay : contexte pour Claude
+
+Un CoCalc très simplifié, sans serveur : des notebooks Python pour des formations à distance (12 apprenants au plus). Le code tourne dans le navigateur de chacun, relié en pair-à-pair à celui du formateur. L'utilisateur du projet est le formateur.
+
+Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstruction de `vendor/`. Ne pas le répéter ici : le lire d'abord.
+
+## Travailler avec l'utilisateur
+
+- Répondre en français, en le vouvoyant. Phrases simples, sans jargon interne : expliquer ce que cela change pour lui.
+- **Demander avant chaque commit et chaque push.** Un accord vaut pour ce lot seulement. Pousser sur `main` met à jour le site public.
+- Il dicte souvent ses messages : un nom de fichier ou un mot étrange peut être mal transcrit (« underscore prof » voulait dire `notebook_prof`).
+- Il utilise Chrome et Firefox, jamais Edge.
+
+## Décisions à respecter
+
+- **Tout est statique** : hébergement sur GitHub Pages, aucun serveur à nous. `serve.py` ne sert qu'aux essais locaux.
+- **Les notebooks ne sont jamais publics** : ce dépôt l'est. N'y mettre ni notebook, ni sauvegarde, ni clé, ni donnée personnelle.
+- **Topologie en étoile** : les apprenants ne se voient jamais entre eux et ne se connectent jamais entre eux.
+- **Le formateur décide de tout envoi** : rien n'est distribué, mis à jour ou retiré sans son action.
+- **Deux façons de partager**, à ne pas mélanger :
+  - « Montrer en direct » : le notebook du formateur, suivi en lecture seule. Chaque apprenant en garde une copie, consultable sans le formateur. Arrêter le direct laisse les copies ; seul « Retirer » les efface.
+  - « Distribuer » : un exemplaire par apprenant, que lui et le formateur peuvent modifier et exécuter.
+- **Ne jamais perdre de travail** : un notebook modifié par un apprenant va aux archives au lieu d'être écrasé. Une copie n'est effacée que sur une liste explicite (`withdrawn`, `unshown`), jamais parce qu'elle manque dans un message.
+- **Formation Elara** : `EspaceProf/notebook_prof` (en direct), `EspaceFormation/mon_notebook`, `Exos`. Le bouton de création mène à une page où l'on importe les exercices et le fichier d'évaluation : aucun sélecteur ne s'ouvre sans un clic sur un bouton qui le nomme.
+- **Évaluation** : pas de répertoire. Un fichier importé par le formateur, un bouton « Évaluer la formation » chez l'apprenant, un bouton « Collecter les évaluations » avec le nombre d'évaluations remplies chez le formateur.
+- **Noms de formation uniques** : recréer un nom existant ouvre la formation existante.
+- **Sauvegarde automatique** : transparente et sans blocage, effacée seulement avec la formation. Hors de Chrome, avertir sans interdire, en commençant par l'action (« utilisez Chrome ») et un bouton. L'argument à mettre en avant : garder une copie *en dehors du navigateur*, car effacer ses données fait tout perdre.
+- **Raccourcis** : ceux de Jupyter, mais aucun à double lettre (`D D`, `I I`, `0 0`). Ctrl+A se limite à la cellule ou à sa sortie.
+- **Présentation** : rien ne doit se décaler quand un texte d'état change. Les commandes de Python restent groupées, à part du reste.
+
+## Pièges déjà rencontrés
+
+- **IndexedDB écrit en différé** : une page fermée aussitôt perd les dernières frappes. Tout document persistant passe par `openStore` (`app/store.js`), qui tient un journal synchrone. Ne pas utiliser `IndexeddbPersistence` directement.
+- **`link.share({peers})`** filtre aussi la réception : avec une liste vide, les mises à jour reçues sont ignorées.
+- **Interruption de Python** : le signal se perd parfois dans CPython/WASM. `app/kernel.js` le renvoie jusqu'à l'accusé de réception ; ne pas simplifier.
+- **Service worker** : il fournit les en-têtes COOP/COEP nécessaires à `input()` et à l'arrêt du calcul, et recharge la page une fois à la première visite. Un fichier ajouté dans `app/` et chargé à la demande doit être connu de `app/preload.js` pour marcher hors ligne.
+- **Accès au disque** (`app/backup.js`) : l'autorisation et le sélecteur exigent un clic récent. Une page ne peut pas ouvrir un répertoire par son chemin, même écrit dans le code ; seul l'`id` donné au sélecteur fait retenir à Chrome le dernier emplacement. Si les données du site sont effacées, il faut le choisir à nouveau.
+- **Chrome et Firefox sur la même machine** : la connexion peut échouer (adresses mDNS, voir le README). Ce n'est pas un défaut de Belay.
+- **Versions** : Pyodide 314 (Python 3.14). La 315 n'était qu'une alpha sans pandas. Numba n'existe pas dans Pyodide.
+
+## Tester
+
+- Lancer une suite : `uv run --quiet --with playwright python tests/test_X.py`. Code de sortie 0 : tout va bien. Chaque suite prend de 20 à 60 secondes environ ; en lancer 3 ou 4 en parallèle.
+- Ne pas modifier `app/` pendant que des tests tournent : ils servent les fichiers du dépôt.
+- `SHOTS=<répertoire>` enregistre des captures : les regarder après tout changement d'affichage.
+- `BELAY_URL=https://arnaudlegout.github.io/belay/` teste le site publié : le faire après chaque push, une fois la construction de GitHub Pages terminée (`gh api repos/arnaudlegout/belay/pages/builds/latest`).
+- Node n'est pas installé sur cette machine. Au besoin : `uvx --from nodejs-wheel npm …`.
+- `tests/common.py` remplace les sélecteurs de Chrome par des répertoires simulés : les vraies fenêtres ne se testent qu'à la main.
+
+## Où on en est (31 décembre 2026)
+
+Tout ce qui a été demandé est fait et publié. Reste à vérifier à la main :
+
+- la sauvegarde automatique avec un vrai répertoire, dans Chrome ;
+- l'import des exercices et de l'évaluation avec les vrais sélecteurs de Chrome ;
+- une connexion entre deux réseaux différents, avant une vraie formation.
+
+Idées évoquées, à ne pas commencer sans demande :
+
+- relais TURN sur le port 443, si le réseau d'un apprenant bloque la connexion directe (prévu dans `app/config.js`, demande un nom de domaine et un certificat) ;
+- complétion par Tab sur les variables, aide par Maj+Tab ;
+- choix des librairies par formation.
+
+Mettre cette section à jour quand l'état du projet change.
