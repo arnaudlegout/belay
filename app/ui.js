@@ -69,7 +69,7 @@ export function editInPlace(button, value, onDone) {
   input.select()
 }
 
-/** Liste à cocher. items : [{id, label, hint, checked}] ; rend l'ensemble des id cochés, ou null si annulé. */
+/** Liste à cocher. items : [{id, label, hint, checked, group}], ceux d'un même group (répertoire) à la suite ; rend l'ensemble des id cochés, ou null si annulé. */
 export function choose(title, submit, explanation, items) {
   const boxes = items.map(i => h('input', {type: 'checkbox', checked: i.checked, value: i.id}))
   const count = h('small', {})
@@ -77,7 +77,17 @@ export function choose(title, submit, explanation, items) {
     for (const b of boxes) b.checked = all.checked
     refresh()
   }})
+  // Cocher un répertoire coche aussi ses sous-répertoires.
+  const groups = new Map([...new Set(items.map(i => i.group ?? null))].filter(g => g !== null).map(g => {
+    const members = boxes.filter((_, k) => ((items[k].group ?? '') + '/').startsWith(g + '/'))
+    return [g, {members, box: h('input', {type: 'checkbox', ariaLabel: `Répertoire ${g}`, onchange: e => members.forEach(b => (b.checked = e.target.checked))})}]
+  }))
   const refresh = () => {
+    for (const {members, box} of groups.values()) {
+      const on = members.filter(b => b.checked).length
+      box.checked = on === members.length
+      box.indeterminate = on > 0 && on < members.length
+    }
     const n = boxes.filter(b => b.checked).length
     all.checked = n === boxes.length
     all.indeterminate = n > 0 && n < boxes.length
@@ -87,8 +97,9 @@ export function choose(title, submit, explanation, items) {
   return dialog(title, submit, h('div', {},
     h('p', {}, explanation),
     boxes.length > 1 && h('label', {className: 'check-all'}, all, h('span', {className: 'label'}, 'Tout sélectionner'), count),
-    h('div', {className: 'checklist', onchange: refresh}, items.map((i, k) =>
-      h('label', {}, boxes[k], h('span', {className: 'label'}, i.label), i.hint && h('small', {}, i.hint))))),
+    h('div', {className: 'checklist', onchange: refresh}, items.flatMap((i, k) => [
+      groups.has(i.group) && i.group !== items[k - 1]?.group && h('label', {className: 'group'}, groups.get(i.group).box, h('span', {className: 'label', title: i.group}, i.group)),
+      h('label', {className: groups.has(i.group) ? 'member' : ''}, boxes[k], h('span', {className: 'label', title: i.label}, i.label), i.hint && h('small', {}, i.hint))]))),
   () => new Set(boxes.filter(b => b.checked).map(b => b.value)))
 }
 

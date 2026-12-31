@@ -27,6 +27,8 @@ with site() as (browser, url):
         expect(p.locator(".connection")).to_have_text("Relié au formateur", timeout=10_000)
         p.locator(".nb-head h2", has_text="Exercice 3").wait_for(timeout=10_000)
     for name, p in people.items(): assert p.locator(".top .me").inner_text() == name and p.title().startswith(name + " · ")
+    tag = prof.locator(".learner", has_text="Alice").locator(".item", has_text="Exercice 3").locator(".active"); expect(tag).to_have_text("actif", timeout=5_000)
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/active.png")
     step("acceptés, notebook distribué reçu")
 
     # Direct : ce que tape le prof apparaît chez l'apprenant

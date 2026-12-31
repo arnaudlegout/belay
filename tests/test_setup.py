@@ -62,16 +62,19 @@ with site() as (browser, url):
     expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=30_000); prof.wait_for_timeout(1000)
     alice.goto("about:blank"); prof.reload(); expect(badge).to_have_text("1 sur 2", timeout=15_000)  # compte et collecte possibles même après son départ
     if SHOTS: prof.screenshot(path=f"{SHOTS}/collect.png")
-    with prof.expect_download() as dl: prof.get_by_role("button", name="Collecter les évaluations").click()
+    with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
     data = pathlib.Path(dl.value.path()).read_bytes(); z = zipfile.ZipFile(io.BytesIO(data)); assert z.testzip() is None
     print(dl.value.suggested_filename, z.namelist(), "|", prof.locator(".notice").inner_text())
-    assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Très bien, été 😀" in z.read("Alice_évaluation.txt").decode()
-    assert "Le plus réussi :\r\n" in z.read("Bob-x_évaluation.txt").decode()
+    assert z.namelist() == ["Alice_évaluation.txt"] and "pas encore remplie : Bob/x" in prof.locator(".notice").inner_text() and "Très bien, été 😀" in z.read("Alice_évaluation.txt").decode()
+    assert "Le plus réussi :\r\n" in z.read("Alice_évaluation.txt").decode()
+    bob.get_by_role("button", name="Évaluer la formation").click(); bob.locator(".text-file .cm-content").click(); bob.keyboard.insert_text("Vite"); bob.close(); expect(badge).to_have_text("2 sur 2")  # fermé aussitôt
+    with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
+    z = zipfile.ZipFile(dl.value.path()); assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Vite" in z.read("Bob-x_évaluation.txt").decode()
     # Remplacer, puis supprimer le fichier : le travail d'Alice reste dans ses archives
     choose_text(prof, "v2.txt", b"Nouvelle question :"); act(prof, "Questions Elara.txt", "Remplacer le fichier…"); expect(badge).to_have_text("0 sur 2")
     alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); old = alice.locator(".item", has_text="Questions Elara.txt (retiré)"); old.click(timeout=45_000)
     expect(alice.locator(".text-file")).to_contain_text("Très bien, été 😀"); alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Nouvelle question")
-    act(prof, "v2.txt", "Supprimer…"); expect(alice.get_by_role("button", name="Évaluer la formation")).to_be_hidden(timeout=8_000); expect(prof.get_by_role("button", name="Collecter les évaluations")).to_be_hidden()
+    act(prof, "v2.txt", "Supprimer…"); expect(alice.get_by_role("button", name="Évaluer la formation")).to_be_hidden(timeout=8_000); expect(prof.get_by_role("button", name="Voir les évaluations")).to_be_hidden()
     step("évaluation remplacée puis supprimée, réponses gardées dans les archives")
     # Même nom : on ouvre l'existante
     prof.goto(url); prof.get_by_label("Nom de la formation").fill("  data  2027 "); prof.get_by_role("button", name="Créer une formation vide").click()

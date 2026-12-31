@@ -7,7 +7,7 @@ import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
 import {FOLDERS, notebookTemplate} from './template.js'
 import {pickEvaluation} from './setup.js'
-import {zip} from './zip.js'
+import {fileSafe, unique, zip} from './zip.js'
 import {backupBox, backupNotice, follow, touch} from './backup.js'
 import {Overview} from './overview.js'
 import {cellsOf, isText, makeCell, loadIpynb, replaceIpynb, toIpynb, hasError, newId, contentOf} from './notebook.js'
@@ -21,7 +21,7 @@ const byName = new Intl.Collator('fr', {numeric: true}).compare
 export async function startTeacher(app, session, setup) {
   session.withdrawn ??= []
   session.unshown ??= [] // notebooks montrés en direct puis retirés : les apprenants effacent leur copie
-  session.folders ??= [] // [{id, name, path, collapsed}] ; path : répertoire d'origine sur le disque
+  session.folders ??= [] // [{id, name, path, collapsed}] ; path : répertoire d'origine sur le disque ; space : les apprenants y créent leurs notebooks
   session.files ??= [] // données : [{id, name, folder, hash, size, given, reserved}] ; given : empreinte de la version envoyée
   const save = () => {
     const text = JSON.stringify(session)
@@ -168,6 +168,7 @@ export async function startTeacher(app, session, setup) {
     t: 'manifest',
     given: [...ordered(), evaluation()].filter(n => n?.version).map(n => ({source: n.id, version: n.version, title: n.title, folder: folderName(n.folder), evaluation: n.evaluation})),
     files: session.files.filter(f => f.given).map(f => ({id: f.id, name: f.name, folder: folderName(f.folder), hash: f.given, size: f.size})),
+    space: session.folders.find(f => f.space)?.name ?? null,
     withdrawn: session.withdrawn
   }, target)
 
@@ -316,7 +317,7 @@ export async function startTeacher(app, session, setup) {
     learner.notebooks = list.slice(0, 500).map(n => ({id: String(n.id), source: n.source ? String(n.source) : null, title: String(n.title).slice(0, 120), text: Boolean(n.text)}))
     save()
     for (const {id} of learner.notebooks) if (remote.has(`${uid}/${id}`)) synchronize(uid, id)
-    // Les fichiers texte (évaluations) sont suivis en permanence, pour être collectés même si l'apprenant part.
+    // Les fichiers texte (évaluations) sont suivis en permanence, pour les garder même si l'apprenant part.
     await Promise.all(learner.notebooks.filter(n => n.text).map(n => openRemote(uid, n.id)))
     const here = presence.get(uid)?.nb
     if (learner.notebooks.some(n => n.id === here)) await openRemote(uid, here)
@@ -489,6 +490,7 @@ export async function startTeacher(app, session, setup) {
   /** EspaceProf est montré en direct, EspaceFormation et l'évaluation sont distribués d'office ; les exercices attendent votre choix. */
   async function applyTemplate({files, examples, evaluation}) {
     const [teacher, course, exercises] = [FOLDERS.teacher, FOLDERS.course, FOLDERS.exercises].map(name => makeFolder(name))
+    course.space = true
     const mine = await add('notebook_prof', teacher.id, doc => loadIpynb(doc, notebookTemplate))
     setLive(mine, true)
     await add('mon_notebook', course.id, doc => loadIpynb(doc, notebookTemplate))
@@ -503,7 +505,6 @@ export async function startTeacher(app, session, setup) {
   }
 
   // --- évaluation ---
-  const fileSafe = name => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim() || 'Sans nom'
   /** L'exemplaire d'un apprenant. */
   const theirs = l => (n => n && l.notebooks.find(x => x.source === n.id))(evaluation())
   /** Vrai si l'apprenant a écrit quelque chose. */
@@ -521,8 +522,8 @@ export async function startTeacher(app, session, setup) {
     push([n])
   }
 
-  /** Demande confirmation si des réponses ne pourraient plus être collectées. */
-  const giveUpAnswers = () => (n => !n || confirm(`${n > 1 ? `${n} apprenants ont déjà écrit dans leur évaluation. Leurs réponses ne pourront plus être collectées` : 'Un apprenant a déjà écrit dans son évaluation. Ses réponses ne pourront plus être collectées'} : cliquez d’abord sur « Collecter les évaluations » si vous voulez les garder.\n\nContinuer quand même ?`))(answers().length)
+  /** Demande confirmation si des réponses ne seraient plus accessibles. */
+  const giveUpAnswers = () => (n => !n || confirm(`${n > 1 ? `${n} apprenants ont déjà écrit dans leur évaluation. Vous n’aurez plus accès à leurs réponses` : 'Un apprenant a déjà écrit dans son évaluation. Vous n’aurez plus accès à ses réponses'} : cliquez d’abord sur « Voir les évaluations » si vous voulez les garder.\n\nContinuer quand même ?`))(answers().length)
 
   async function importEvaluation() {
     const file = await pickEvaluation()
@@ -540,30 +541,19 @@ export async function startTeacher(app, session, setup) {
     if (answers().length ? giveUpAnswers() : confirm(`Supprimer « ${n.title} » ? Les apprenants n’auront plus le bouton « Évaluer la formation ».`)) drop([n])
   }
 
-  async function collect() {
-    const files = [], used = new Set(), missing = [], blank = []
-    for (const [uid, l] of Object.entries(session.learners).sort(([, a], [, b]) => byName(a.name, b.name))) {
-      const copy = theirs(l)
-      const doc = copy && (await openRemote(uid, copy.id)).doc
-      if (!doc || !isText(doc)) {
-        missing.push(l.name)
-        continue
-      }
-      const text = contentOf(doc)
-      if (!isAnswered(text)) blank.push(l.name)
-      const base = `${fileSafe(l.name)}_évaluation`
-      let name = base
-      for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})`
-      used.add(name.toLowerCase())
-      files.push({name: name + '.txt', text: text.replace(/\r?\n/g, '\r\n')})
-    }
-    if (!files.length) return showNotice('Aucune évaluation à collecter pour l’instant.', 8)
+  /** Les réponses arrivent au fil de la frappe : il n'y a rien à demander aux apprenants, même partis. */
+  function seeEvaluations() {
+    const done = answers().sort(([, a], [, b]) => byName(a.name, b.name))
+    if (!done.length) return showNotice('Aucun apprenant n’a encore rempli son évaluation.', 8)
+    const used = new Set()
+    const files = done.map(([uid, l]) => ({
+      name: unique(used, `${fileSafe(l.name)}_évaluation.txt`),
+      text: contentOf(remote.get(`${uid}/${theirs(l).id}`).doc).replace(/\r?\n/g, '\r\n')
+    }))
     download(`${fileSafe(session.title)}_évaluations.zip`, zip(files), 'application/zip')
-    showNotice([
-      `${plural(files.length, 'fichier')} dans l’archive`,
-      blank.length > 0 && `non rempli : ${blank.join(', ')}`,
-      missing.length > 0 && `jamais reçu : ${missing.join(', ')}`
-    ].filter(Boolean).join(' ; ') + '.')
+    const uids = new Set(done.map(([uid]) => uid))
+    const waitingFor = Object.entries(session.learners).filter(([uid]) => !uids.has(uid)).map(([, l]) => l.name).sort(byName)
+    showNotice(`${plural(files.length, 'évaluation')} dans l’archive${waitingFor.length ? ` ; pas encore remplie : ${waitingFor.join(', ')}` : ''}.`)
   }
 
   /** Les formations créées avant ce bouton rangeaient l'évaluation dans un répertoire à part. */
@@ -804,12 +794,12 @@ export async function startTeacher(app, session, setup) {
         h('span', {className: 'caret'}, all ? '▾' : '▸')),
       l.notebooks.filter(n => (all || n.id === here) && n !== theirs(l)).map(n => {
         const r = remote.get(`${uid}/${n.id}`)
-        return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {}, 'ici'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
+        return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {className: 'active', title: `${l.name} est sur ce notebook en ce moment`}, 'actif'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
       }))
   }
 
   const answered = h('span', {className: 'badge'})
-  const collectButton = h('button', {onclick: collect}, 'Collecter les évaluations', answered)
+  const collectButton = h('button', {onclick: seeEvaluations}, 'Voir les évaluations', answered)
 
   function drawEvaluation() {
     const n = evaluation()
@@ -819,7 +809,7 @@ export async function startTeacher(app, session, setup) {
       h('p', {className: 'hint'}, 'Les apprenants auront alors un bouton « Évaluer la formation ».'))
     const done = answers().length, total = Object.keys(session.learners).length
     answered.textContent = `${done} sur ${total}`
-    collectButton.title = `${plural(done, 'apprenant')} sur ${total} ${done > 1 ? 'ont' : 'a'} écrit dans son évaluation. Cliquez pour les télécharger toutes dans un fichier zip.`
+    collectButton.title = `${plural(done, 'apprenant')} sur ${total} ${done > 1 ? 'ont' : 'a'} rempli l’évaluation. Les réponses arrivent ici toutes seules ; cliquez pour les ouvrir dans un fichier zip.`
     return h('section', {}, h('h3', {}, 'Évaluation'), h('div', {className: 'own'},
       item('prof/' + n.id, n.title, () => show('prof', n.id)),
       more(n.title, e => menu(e.currentTarget, [
@@ -869,6 +859,11 @@ export async function startTeacher(app, session, setup) {
     setTimeout(() => (e.target.textContent = 'Copier le lien d’invitation'), 2000)
   }
   adoptOldEvaluation()
+  // Formations créées avant que les apprenants puissent y ajouter des notebooks.
+  if (!session.folders.some(f => f.space)) {
+    const course = session.folders.find(f => f.name === FOLDERS.course)
+    if (course) (course.space = true), save()
+  }
   await Promise.all(session.notebooks.map(n => openOwn(n)))
   // Le compte des évaluations remplies tient aussi compte des absents.
   await Promise.all(Object.entries(session.learners).map(([uid, l]) => theirs(l) && openRemote(uid, theirs(l).id)))

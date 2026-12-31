@@ -27,7 +27,7 @@ with site() as (browser, url):
     expect(cell(alice, 1)).to_contain_text("# tapé en direct"); expect(cell(alice, 0).locator(".outputs")).to_contain_text("42")
     assert cell(alice, 0).locator(".cm-content").get_attribute("contenteditable") == "false" and "Voici votre copie" in context(alice)
     expect(alice.locator(".nb-title .lock")).to_be_visible()
-    with alice.expect_download() as dl: alice.get_by_role("button", name="Télécharger").click()
+    with alice.expect_download() as dl: alice.get_by_role("button", name="Télécharger (.ipynb)").click()
     assert "tapé en direct" in pathlib.Path(dl.value.path()).read_text(encoding="utf-8")
     if SHOTS: alice.screenshot(path=f"{SHOTS}/copy.png")
     step("sans le formateur : copie complète, sorties comprises, en lecture seule et téléchargeable")

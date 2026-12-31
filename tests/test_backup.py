@@ -71,7 +71,7 @@ with site() as (browser, url):
     expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=60_000)
     prof.locator(".own .item", has_text="notebook_prof").click(); type_at_end(prof, 1, "  # après la reprise")
     mine = alice.locator(".item", has_text="notebook_prof"); mine.click(); expect(cell(alice, 1)).to_contain_text("# après la reprise", timeout=10_000); assert mine.count() == 1
-    with prof.expect_download() as dl: prof.get_by_role("button", name="Collecter les évaluations").click()
+    with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
     assert "Très bien !" in pathlib.Path(dl.value.path()).read_bytes().decode("utf-8", "ignore")
     step("Alice reconnue, son travail et sa copie de notebook_prof suivent toujours")
 

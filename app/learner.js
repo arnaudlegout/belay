@@ -3,10 +3,11 @@ import {h, download} from './dom.js'
 import {openLink} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
-import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest} from './notebook.js'
+import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest, textOf, toIpynb} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {drawCreated, lock, shortcutsButton, sidebarToggle} from './ui.js'
+import {askName as askTitle, choose, drawCreated, iconButton, lock, shortcutsButton, sidebarToggle} from './ui.js'
+import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 
 const askName = app => new Promise(resolve => {
@@ -24,6 +25,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   const me = JSON.parse(localStorage[storageKey] ?? 'null') ?? {name: await askName(app), title: 'Formation', notebooks: []}
   me.live ??= [] // copies des notebooks montrés en direct : [{id, title}]
   me.files ??= [] // données reçues : [{id, name, folder, hash, size}]
+  me.space ??= null // répertoire où l'apprenant crée ses notebooks ; null : hors de tout répertoire
   const save = () => (localStorage[storageKey] = JSON.stringify(me))
   save()
 
@@ -113,6 +115,8 @@ export async function startLearner(app, {id, secret, teacher}) {
     }
     if (m.t === 'manifest') {
       catalog = new Map(m.given.map((g, order) => [g.source, {title: g.title, folder: g.folder, order, evaluation: Boolean(g.evaluation)}]))
+      me.space = m.space ?? null
+      for (const n of me.notebooks) if (!n.source && !n.archived) n.folder = me.space // ses propres notebooks suivent un renommage
       arrange()
       const updated = new Map([...me.files.filter(f => !m.withdrawn.includes(f.id)), ...m.files].map(f => [pathIn(f.folder, f.name), f]))
       const moved = new Set(m.files.map(f => f.id))
@@ -235,6 +239,65 @@ export async function startLearner(app, {id, secret, teacher}) {
     }
   }
 
+  /** Crée un notebook à lui, dans EspaceFormation ; le formateur le voit comme les autres. */
+  async function createNotebook() {
+    const siblings = () => me.notebooks.filter(n => !n.archived && !n.evaluation && (n.folder ?? null) === me.space)
+    const title = await askTitle('Nom du notebook', `Notebook ${siblings().filter(n => !n.source).length + 1}`, 'Créer')
+    if (!title) return
+    const taken = new Set(siblings().map(n => n.title.toLowerCase()))
+    let name = title
+    for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${title} (${k})`
+    const n = {id: newId(), title: name, folder: me.space}
+    await openOwn(n)
+    me.notebooks.push(n)
+    save()
+    sendList()
+    show('own', n.id)
+  }
+
+  // --- téléchargement groupé ---
+  const asFile = doc => (isText(doc) ? textOf(doc).toString() : JSON.stringify(toIpynb(doc), null, 1))
+  const withType = (title, doc) => title.replaceAll('/', '-') + (isText(doc) && /\.txt$/i.test(title) ? '' : isText(doc) ? '.txt' : '.ipynb')
+  /** Propose des fichiers, tous cochés et rangés par répertoire, puis réunit la sélection dans un zip. files : [{path, hint, load}] */
+  async function offer(name, files, note = '') {
+    const items = files.map(({path, hint}, k) => {
+      const cut = path.lastIndexOf('/')
+      return {id: String(k), label: path.slice(cut + 1), group: cut < 0 ? null : path.slice(0, cut), hint, checked: true}
+    })
+    const chosen = await choose(`Télécharger : ${name.toLowerCase()}`, 'Télécharger', 'Les fichiers cochés seront réunis dans un fichier zip, avec leurs répertoires.' + note, items)
+    if (!chosen?.size) return
+    const used = new Set(), content = []
+    for (const [k, f] of files.entries()) {
+      if (chosen.has(String(k))) content.push({name: unique(used, f.path.split('/').map(fileSafe).join('/')), ...(await f.load())})
+    }
+    download(fileSafe(`${me.title} - ${name}`) + '.zip', zip(content), 'application/zip')
+  }
+
+  /** Notebooks avec leurs sorties, données, fichiers créés par Python, archives. */
+  async function downloadMine() {
+    const short = path => path.slice(pathIn().length + 1)
+    const byPath = new Intl.Collator('fr', {numeric: true}).compare
+    const files = tree.notebooks().map(({path, doc}) => ({path: short(path), load: () => ({text: asFile(doc)})}))
+    let missing = 0
+    for (const [path, hash] of tree.current()) {
+      if (await blobs.has(hash)) files.push({path: short(path), hint: 'données', load: async () => ({bytes: await blobs.get(hash)})})
+      else missing++
+    }
+    const dirOf = path => path.slice(0, path.lastIndexOf('/') + 1)
+    files.sort((a, b) => byPath(dirOf(a.path), dirOf(b.path)) || byPath(a.path, b.path)) // un répertoire avant ses sous-répertoires
+    for (const n of me.notebooks.filter(n => n.archived)) {
+      const {doc} = own.get(n.id)
+      files.push({path: 'Archives/' + withType(n.title, doc), load: () => ({text: asFile(doc)})})
+    }
+    await offer('Mes notebooks', files, missing ? ` ${missing > 1 ? `${missing} fichiers de données ne sont pas encore arrivés` : 'Un fichier de données n’est pas encore arrivé'} : recommencez plus tard pour l’avoir.` : '')
+  }
+
+  function downloadLive() {
+    const arrived = me.live.map(n => ({title: n.title, doc: live.get(n.id)?.doc})).filter(({doc}) => doc && (isText(doc) || cellsOf(doc).length))
+    if (!arrived.length) return alert('Les notebooks du formateur ne sont pas encore arrivés.')
+    return offer('Notebooks du formateur', arrived.map(({title, doc}) => ({path: withType(title, doc), load: () => ({text: asFile(doc)})})))
+  }
+
   function tellWhere() {
     const [kind, nb] = (workspace.key ?? '').split('/')
     toTeacher({t: 'where', nb: kind === 'own' ? nb : null, cell: focused})
@@ -252,7 +315,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       const {doc, kernel, share, status} = own.get(nbId)
       const n = me.notebooks.find(n => n.id === nbId)
       workspace.open({
-        key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? 'Votre évaluation de la formation. Écrivez vos réponses dans le texte : votre formateur les reçoit au fur et à mesure.' : 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
+        key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? evaluationContext() : 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
         doc, awareness: share.awareness, status, exportable: true, onFocus,
         controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text)}
       })
@@ -268,19 +331,24 @@ export async function startLearner(app, {id, secret, teacher}) {
     draw()
   }
 
+  const evaluationContext = () => 'Votre évaluation de la formation. ' + (welcomed ? 'Écrivez vos réponses dans le texte : votre formateur les reçoit au fur et à mesure.'
+    : 'Le formateur n’est pas connecté : il recevra vos réponses à son retour, si cette page est ouverte.')
   const isLive = key => welcomed && following.has(key)
   const liveContext = key => `Notebook du formateur, lecture seule. ${isLive(key) ? 'Vous le suivez en direct, et votre copie reste dans ce navigateur.' : 'Voici votre copie, enregistrée dans ce navigateur.'}`
 
   const item = (key, label, onclick, ...extra) =>
     h('button', {className: 'item', ariaCurrent: workspace.key === key ? 'true' : null, onclick}, h('span', {className: 'label'}, label), ...extra)
 
+  const heading3 = (text, label, action) => h('div', {className: 'section-head'}, h('h3', {}, text), action && iconButton('download', label, action))
+  const newButton = () => h('button', {className: 'new', onclick: createNotebook}, 'Nouveau notebook')
   const collapsed = new Set()
-  const folders = () => [...new Set([...me.notebooks.filter(n => !n.archived && !n.evaluation), ...me.files].map(n => n.folder ?? null))].sort((a, b) => (a === null) - (b === null))
+  const folders = () => [...new Set([...me.notebooks.filter(n => !n.archived && !n.evaluation), ...me.files].map(n => n.folder ?? null).concat(me.space ?? []))].sort((a, b) => (a === null) - (b === null))
   function drawFolder(name) {
     const list = me.notebooks.filter(n => !n.archived && !n.evaluation && (n.folder ?? null) === name).map(n => item('own/' + n.id, n.title, () => show('own', n.id)))
     list.push(...me.files.filter(f => (f.folder ?? null) === name).map(f =>
       h('button', {className: 'item file', title: 'Télécharger', disabled: !received.has(f.hash), onclick: async () => download(f.name.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')},
         h('span', {className: 'label'}, f.name), h('small', {}, received.has(f.hash) ? sizeText(f.size) : 'en attente'))))
+    if (name === me.space) list.push(newButton())
     if (name === null) return h('div', {className: 'folder'}, list)
     const closed = collapsed.has(name)
     return h('div', {className: 'folder'},
@@ -291,6 +359,7 @@ export async function startLearner(app, {id, secret, teacher}) {
 
   function draw() {
     if (workspace.key?.startsWith('live/')) workspace.setContext(workspace.key, liveContext(workspace.key.slice(5)))
+    if (evaluation() && workspace.key === 'own/' + evaluation().id) workspace.setContext(workspace.key, evaluationContext())
     heading.textContent = me.title
     document.title = `${me.name} · ${me.title} · Belay`
     state.dataset.on = String(welcomed)
@@ -303,22 +372,15 @@ export async function startLearner(app, {id, secret, teacher}) {
     help.disabled = !welcomed
     evaluate.hidden = !evaluation()
     sidebar.replaceChildren(...[
-      h('section', {}, h('h3', {}, 'Notebooks du formateur'),
+      h('section', {}, heading3('Notebooks du formateur', 'Télécharger les notebooks du formateur…', live.size > 0 && downloadLive),
         live.size ? me.live.filter(n => live.has(n.id)).map(n => item('live/' + n.id, n.title, () => show('live', n.id),
           isLive(n.id) ? h('small', {className: 'live'}, 'en direct') : h('small', {}, 'copie'), lock()))
           : h('p', {className: 'hint'}, 'Rien pour l’instant.')),
-      h('section', {}, h('h3', {}, 'Mes notebooks'),
+      h('section', {}, heading3('Mes notebooks', 'Télécharger mes notebooks…', me.notebooks.some(n => !n.evaluation) && downloadMine),
         environment && h('p', {className: 'hint'}, environment),
         folders().map(drawFolder),
-        drawCreated(tree, blobs),
-        h('button', {onclick: async () => {
-          const n = {id: newId(), title: `Brouillon ${me.notebooks.length + 1}`}
-          await openOwn(n)
-          me.notebooks.push(n)
-          save()
-          sendList()
-          show('own', n.id)
-        }}, 'Nouveau brouillon')),
+        me.space === null && !folders().includes(null) && newButton(),
+        drawCreated(tree, blobs)),
       me.notebooks.some(n => n.archived) && h('section', {}, h('h3', {}, 'Archives'),
         me.notebooks.filter(n => n.archived).map(n => item('own/' + n.id, n.title, () => show('own', n.id))))].filter(Boolean))
   }

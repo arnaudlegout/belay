@@ -1,18 +1,28 @@
-// Archive zip minimale, sans compression : suffisant pour quelques fichiers texte.
+// Archive zip minimale, sans compression : suffisant pour quelques fichiers.
 const TABLE = Uint32Array.from({length: 256}, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
   return n
 })
 const crc32 = bytes => ~bytes.reduce((c, b) => TABLE[(c ^ b) & 255] ^ (c >>> 8), ~0) >>> 0
 
-/** files : [{name, text}] */
+/** Nom de fichier accepté par Windows. */
+export const fileSafe = name => name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').trim() || 'Sans nom'
+/** Ajoute « (2) » avant l'extension si le nom est déjà dans `used`. */
+export function unique(used, name) {
+  const [, base, extension = ''] = /^(.*?)(\.[^./]*)?$/.exec(name)
+  for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k})${extension}`
+  used.add(name.toLowerCase())
+  return name
+}
+
+/** files : [{name, text}] ou [{name, bytes}] */
 export function zip(files, now = new Date()) {
   const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)
   const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
   const parts = [], directory = []
   let offset = 0
   for (const f of files) {
-    const name = new TextEncoder().encode(f.name), data = new TextEncoder().encode(f.text)
+    const name = new TextEncoder().encode(f.name), data = f.bytes ? new Uint8Array(f.bytes) : new TextEncoder().encode(f.text)
     const common = new DataView(new ArrayBuffer(26))
     // version, drapeau UTF-8, sans compression, heure, date, crc, tailles, longueur du nom, extra
     const fields = [[2, 20], [2, 0x800], [2, 0], [2, time], [2, date], [4, crc32(data)], [4, data.length], [4, data.length], [2, name.length], [2, 0]]
