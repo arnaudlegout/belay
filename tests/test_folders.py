@@ -13,7 +13,7 @@ write("Corrigé.ipynb", "secret = 42"); write("bonus/Extra.ipynb", "e = 1"); wri
 
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); create_session(prof, url)
-    items = lambda p: [t.strip() for t in p.locator(".folder .item:not(.folder-name) .label").all_inner_texts()]
+    items = lambda p: [t.strip() for t in p.locator(".folder .item:not(.folder-name):not(.file):not([data-focus^='data/']) .label").all_inner_texts()]
     names = lambda p: p.locator(".folder-name .label").all_inner_texts()
     folder = lambda n: prof.locator(".folder", has=prof.locator(".folder-name .label", has_text=__import__("re").compile(f"^{n}$")))
     def import_dir():
@@ -29,8 +29,8 @@ with site() as (browser, url):
     act(prof, "Jour 1", "Renommer (F2)")
     prof.locator(".rename").fill("Bases"); prof.keyboard.press("Enter")
     write("Exercice 2.ipynb", "n = 222"); import_dir()
-    expect(prof.locator(".notice")).to_contain_text("1 notebook remplacé ; 4 notebooks déjà à jour")
-    assert names(prof) == ["Bases", "Jour 1/bonus"], names(prof)
+    expect(prof.locator(".notice")).to_contain_text("1 fichier remplacé ; 5 fichiers déjà à jour")
+    assert names(prof) == ["Bases", "Bases/bonus"], names(prof)
     step("renommage et réimport OK")
 
     # Plusieurs fichiers dans un répertoire créé à la main, puis déplacement
@@ -44,7 +44,7 @@ with site() as (browser, url):
     step("import multiple et déplacement OK")
 
     # Distribuer tout le répertoire sauf le corrigé
-    folder("Bases").get_by_role("button", name="Distribuer (4)…").click()
+    folder("Bases").get_by_role("button", name="Distribuer (5)…").click()
     prof.locator(".checklist label", has_text="Corrigé").locator("input").uncheck()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/dialog.png")
     prof.get_by_role("button", name="Envoyer").click()
@@ -59,12 +59,19 @@ with site() as (browser, url):
     # Montrer tout le répertoire en direct : le corrigé réservé est décoché d'office
     folder("Bases").get_by_role("button", name="En direct…").click()
     assert not prof.locator(".checklist label", has_text="Corrigé").locator("input").is_checked()
+    every = prof.get_by_label("Tout sélectionner"); boxes = prof.locator(".checklist input"); ticked = lambda: sum(b.is_checked() for b in boxes.all())
+    start = [b.is_checked() for b in boxes.all()]; assert every.evaluate("e => e.indeterminate") and not every.is_checked()
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/choose.png")
+    every.click(); assert ticked() == len(start) and every.is_checked(); expect(prof.locator(".check-all small")).to_have_text(f"{len(start)} sur {len(start)}")
+    every.click(); assert ticked() == 0 and not every.is_checked()
+    for b, on in zip(boxes.all(), start): b.set_checked(on)
+    assert every.evaluate("e => e.indeterminate"); step("tout sélectionner, tout désélectionner OK")
     prof.get_by_role("button", name="Appliquer").click()
-    expect(alice.locator("section", has_text="Formateur en direct").first.locator(".item")).to_have_count(3)
+    expect(alice.locator("section", has_text="Notebooks du formateur").first.locator(".item")).to_have_count(3)
     assert "secret" not in alice.evaluate("document.body.innerText")
 
     # Le renommage suit chez l'apprenant, et l'état survit au rechargement
-    prof.locator(".folder-name", has_text="Bases").dblclick(); prof.locator(".rename").fill("Fondamentaux"); prof.keyboard.press("Enter")
+    prof.locator(".folder-name").first.dblclick(); prof.locator(".rename").fill("Fondamentaux"); prof.keyboard.press("Enter")
     expect(alice.locator(".folder-name .label")).to_have_text("Fondamentaux")
     ex = lambda t: prof.locator(".own .item", has_text=t)
     ex("Exercice 10").click(); expect(prof.locator(".nb-head h2")).to_have_text("Exercice 10"); assert prof.locator(".rename").count() == 0
@@ -81,7 +88,7 @@ with site() as (browser, url):
     expect(prof.locator(".card")).to_contain_text("n = 222", timeout=10_000)
     if SHOTS: prof.screenshot(path=f"{SHOTS}/folders.png"); alice.screenshot(path=f"{SHOTS}/alice-folders.png")
     prof.reload(); prof.locator(".folder-name").first.wait_for()
-    assert names(prof) == ["Fondamentaux", "Jour 1/bonus", "Projet"], names(prof)
+    assert names(prof) == ["Fondamentaux", "Fondamentaux/bonus", "Projet"], names(prof)
     assert prof.locator(".own", has_text="Corrigé").locator("small").inner_text() == "réservé"
     act(prof, "Projet", "Supprimer…"); expect(prof.locator(".folder-name")).to_have_count(2)
     step("en direct, renommage propagé, rechargement et suppression OK")

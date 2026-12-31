@@ -1,8 +1,11 @@
-// Modèle d'un notebook : un Y.Doc par notebook, import/export .ipynb.
+// Modèle d'un notebook ou d'un fichier texte : un Y.Doc chacun, import/export .ipynb.
+// Un fichier texte (évaluation) suit le même chemin qu'un notebook : son contenu s'écrit {text: '…'}.
 import {Y} from '../vendor/belay-vendor.js'
 
 export const newId = () => crypto.randomUUID().slice(0, 8)
 export const cellsOf = doc => doc.getArray('cells')
+export const isText = doc => doc.getMap('meta').get('kind') === 'text'
+export const textOf = doc => doc.getText('text')
 
 export function cellById(doc, id) {
   for (const cell of cellsOf(doc)) if (cell.get('id') === id) return cell
@@ -32,6 +35,13 @@ function readOutput(o) {
 
 /** Remplit un document vide à partir d'un .ipynb déjà décodé. */
 export function loadIpynb(doc, nb, {keepOutputs = true} = {}) {
+  if (typeof nb?.text === 'string') {
+    doc.transact(() => {
+      doc.getMap('meta').set('kind', 'text')
+      textOf(doc).insert(0, nb.text)
+    })
+    return
+  }
   if (!Array.isArray(nb?.cells)) throw new Error('fichier .ipynb non reconnu (format 4 attendu)')
   const seen = new Set()
   const cells = nb.cells.map(c => {
@@ -51,6 +61,7 @@ export function loadIpynb(doc, nb, {keepOutputs = true} = {}) {
 }
 
 export function toIpynb(doc, {keepOutputs = true} = {}) {
+  if (isText(doc)) return {text: textOf(doc).toString()}
   return {
     cells: cellsOf(doc).map(c => {
       const type = c.get('type')
@@ -83,7 +94,7 @@ export function replaceIpynb(doc, nb) {
 }
 
 /** Empreinte du contenu saisi, sans les sorties : sert à savoir si un notebook a été modifié. */
-export const contentOf = doc => JSON.stringify(cellsOf(doc).toArray().map(c => [c.get('type'), c.get('source').toString()]))
+export const contentOf = doc => isText(doc) ? textOf(doc).toString() : JSON.stringify(cellsOf(doc).toArray().map(c => [c.get('type'), c.get('source').toString()]))
 export async function digest(text) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
   return [...bytes.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')

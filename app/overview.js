@@ -1,6 +1,6 @@
 // Vue d'ensemble : le même notebook chez tous les apprenants, côte à côte.
 import {h} from './dom.js'
-import {cellsOf} from './notebook.js'
+import {cellsOf, isText, textOf} from './notebook.js'
 import {renderOutput} from './outputs.js'
 
 /** Rendu léger (sans éditeur) d'un notebook d'apprenant : code et résultats. */
@@ -16,10 +16,12 @@ class Card {
     this.cells = cellsOf(r.doc)
     this.onChange = () => (this.timer ??= setTimeout(() => ((this.timer = null), this.render()), 200))
     this.cells.observeDeep(this.onChange)
+    textOf(r.doc).observe(this.onChange)
     this.render()
   }
 
   render() {
+    if (isText(this.r.doc)) return this.body.replaceChildren(h('pre', {className: 'mini-text'}, textOf(this.r.doc).toString()))
     const top = this.body.scrollTop
     this.body.replaceChildren(...this.cells.toArray().filter(c => c.get('type') === 'code').map(c => {
       const outputs = c.get('outputs').toArray()
@@ -58,6 +60,7 @@ class Card {
   destroy() {
     clearTimeout(this.timer)
     this.cells.unobserveDeep(this.onChange)
+    textOf(this.r.doc).unobserve(this.onChange)
     this.el.remove()
   }
 }

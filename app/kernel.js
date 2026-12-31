@@ -2,17 +2,23 @@
 import {cellById, cellsOf} from './notebook.js'
 
 const FLUSH_MS = 120
+const MAX_INPUT = 65536 // octets d'une réponse à input()
 const MAX_STREAM = 200_000 // caractères conservés par sortie texte
 
 export class Kernel {
-  constructor(doc, onStatus) {
+  /** @param tree FileTree ; cwd() : répertoire de départ de Python */
+  constructor(doc, onStatus, {tree, cwd}) {
+    Object.assign(this, {tree, cwd})
     this.doc = doc
     this.onStatus = onStatus
     this.status = 'off'
     this.queue = []
     this.running = null
     // Un état « en cours » restauré du disque ne correspond plus à rien.
-    doc.transact(() => cellsOf(doc).forEach(c => c.get('state') && c.set('state', null)))
+    doc.transact(() => cellsOf(doc).forEach(c => {
+      if (c.get('state')) c.set('state', null)
+      if (c.get('prompt')) c.set('prompt', null)
+    }))
   }
 
   setStatus(status, detail = '') {
@@ -23,11 +29,13 @@ export class Kernel {
   start() {
     this.setStatus('loading', 'Démarrage de Python…')
     this.ready = false
-    this.interruptBuffer = self.crossOriginIsolated ? new Uint8Array(new SharedArrayBuffer(1)) : null
+    this.interruptBuffer = self.crossOriginIsolated ? new Uint8Array(new SharedArrayBuffer(2)) : null
+    this.inputBuffer = self.crossOriginIsolated ? new SharedArrayBuffer(8 + MAX_INPUT) : null
+    this.synced = new Map()
     const worker = (this.worker = new Worker(new URL('./kernel-worker.js', import.meta.url), {type: 'module'}))
     worker.onmessage = e => this.worker === worker && this.onMessage(e.data)
     worker.onerror = e => this.worker === worker && this.fail(e.message || 'le noyau n’a pas pu démarrer')
-    worker.postMessage({kind: 'boot', interruptBuffer: this.interruptBuffer})
+    worker.postMessage({kind: 'boot', interruptBuffer: this.interruptBuffer, inputBuffer: this.inputBuffer, cwd: this.cwd()})
   }
 
   run(cellId) {
@@ -39,22 +47,27 @@ export class Kernel {
     this.next()
   }
 
-  next() {
+  async next() {
     if (!this.ready || this.running) return
     const id = this.queue.shift()
     if (!id) return this.setStatus('idle')
     const cell = cellById(this.doc, id)
     if (!cell) return this.next()
-    this.running = {id, outputs: [], dirtyFrom: 0, clearNext: false, error: false}
+    const r = (this.running = {id, outputs: [], dirtyFrom: 0, clearNext: false, error: false})
     this.doc.transact(() => {
       cell.set('state', 'running')
       cell.set('count', null)
       const outputs = cell.get('outputs')
       outputs.delete(0, outputs.length)
     })
-    if (this.interruptBuffer) this.interruptBuffer[0] = 0
+    this.interruptBuffer?.fill(0)
     this.setStatus('busy')
-    this.worker.postMessage({kind: 'run', cell: id, code: cell.get('source').toString()})
+    const {worker, synced} = this
+    const code = cell.get('source').toString()
+    const files = await this.tree.changes(synced).catch(e => (console.warn('fichiers', e), []))
+    if (this.worker !== worker || this.running !== r) return // redémarré entre-temps
+    if (files.length) worker.postMessage({kind: 'files', files})
+    worker.postMessage({kind: 'run', cell: id, code})
   }
 
   onMessage(m) {
@@ -64,14 +77,20 @@ export class Kernel {
     }
     if (m.kind === 'fatal') return this.fail(m.message)
     if (m.kind === 'loading') return this.setStatus(this.status, m.message)
+    if (m.kind === 'saved') return this.tree.save(m, this.synced).catch(e => console.warn('fichiers', e))
     const r = this.running
     if (!r || r.id !== m.cell) return
+    if (m.kind === 'input') {
+      this.flush()
+      return cellById(this.doc, r.id)?.set('prompt', {text: m.prompt, hidden: m.hidden})
+    }
     if (m.kind === 'done') {
       this.flush()
       this.running = null
       const cell = cellById(this.doc, r.id)
       cell && this.doc.transact(() => {
         cell.set('state', null)
+        cell.set('prompt', null)
         cell.set('count', m.count)
       })
       // Comme Jupyter : une erreur annule les cellules en attente.
@@ -86,6 +105,22 @@ export class Kernel {
       this.append(r, m)
     }
     this.flushTimer ??= setTimeout(() => this.flush(), FLUSH_MS)
+  }
+
+  /** Réponse à input(), venue du propriétaire ou du formateur. */
+  answer(id, text) {
+    const cell = this.running?.id === id && cellById(this.doc, id)
+    const prompt = cell && cell.get('prompt')
+    if (!prompt) return
+    const bytes = new TextEncoder().encode(text).slice(0, MAX_INPUT)
+    new Uint8Array(this.inputBuffer, 8).set(bytes)
+    const flag = new Int32Array(this.inputBuffer, 0, 2)
+    flag[1] = bytes.length
+    cell.set('prompt', null)
+    this.append(this.running, {kind: 'stream', name: 'stdout', text: `${prompt.text}${prompt.hidden ? '••••' : text}\n`})
+    this.flush()
+    Atomics.store(flag, 0, 1)
+    Atomics.notify(flag, 0)
   }
 
   reset(r) {
@@ -132,8 +167,17 @@ export class Kernel {
   interrupt() {
     this.clearQueue()
     if (!this.running) return
-    if (this.interruptBuffer) this.interruptBuffer[0] = 2 // SIGINT
-    else this.restart('Exécution arrêtée : ce navigateur impose un redémarrage de Python, les variables sont perdues.')
+    if (this.interruptBuffer) {
+      // Python perd parfois un signal (2 à 4 % des cas mesurés) : on insiste jusqu'à l'accusé de réception.
+      const {running, interruptBuffer: buffer} = this
+      buffer[1] = 0
+      const send = () => {
+        if (this.running !== running || this.interruptBuffer !== buffer || buffer[1]) return
+        buffer[0] = 2 // SIGINT
+        setTimeout(send, 200)
+      }
+      send()
+    } else this.restart('Exécution arrêtée : ce navigateur impose un redémarrage de Python, les variables sont perdues.')
   }
 
   // Tue le worker : fonctionne même si le code ne répond plus.
@@ -147,7 +191,8 @@ export class Kernel {
     this.flush()
     const id = this.running?.id
     this.running = null
-    if (id) cellById(this.doc, id)?.set('state', null)
+    const cell = id && cellById(this.doc, id)
+    cell && this.doc.transact(() => (cell.set('state', null), cell.set('prompt', null)))
     this.clearQueue()
     this.worker?.terminate()
     this.worker = null

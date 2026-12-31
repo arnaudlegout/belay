@@ -12,7 +12,7 @@ export const relaysDown = () => !Object.values(getRelaySockets()).some(s => s.re
  * @param accept(userId)       vrai si l'on dialogue avec cet utilisateur (identité vérifiée par Trystero)
  * @param onControl(msg, userId)
  */
-export function openLink({session, secret, identity, passive, relays, turn, accept, onControl, onJoin, onLeave, onError}) {
+export function openLink({session, secret, identity, passive, relays, turn, accept, onControl, onFile, onJoin, onLeave, onError}) {
   const room = joinRoom({
     appId: APP_ID,
     password: secret,
@@ -23,6 +23,7 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   }, session)
   const control = room.makeAction('ctl')
   const sync = room.makeAction('sync')
+  const file = room.makeAction('file')
   const shared = new Map() // clé -> document partagé
 
   const warn = e => console.warn('belay link', e)
@@ -33,6 +34,7 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   room.onUserLeave(({userId}) => accept(userId) && onLeave(userId))
   room.onError(onError)
   control.onMessage((msg, {userId}) => accept(userId) && onControl(msg, userId))
+  file.onMessage((data, {userId, metadata}) => accept(userId) && onFile?.(data instanceof ArrayBuffer ? data : new Uint8Array(data).slice().buffer, metadata?.hash, userId))
   sync.onMessage((data, {userId, metadata}) => {
     const s = shared.get(metadata?.key)
     if (!s || !s.peers().includes(userId)) return
@@ -49,6 +51,7 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   return {
     room,
     sendControl,
+    sendFile: (bytes, hash, target) => file.send(bytes, {target, metadata: {hash}}).catch(warn),
     /** peers() : destinataires ; canWrite(userId) : ses modifications sont-elles acceptées ? */
     share(key, doc, {peers, canWrite}) {
       const awareness = new Awareness(doc)

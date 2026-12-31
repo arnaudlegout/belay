@@ -28,7 +28,8 @@ async function application(request) {
   const cache = await caches.open(APP)
   let r
   try {
-    r = await fetch(request)
+    // L'hébergeur autorise 10 minutes de cache : on revérifie, pour ne jamais mélanger deux versions.
+    r = await fetch(request, {cache: 'no-cache'})
     if (r.ok) cache.put(request, r.clone()).catch(() => {})
   } catch (e) {
     r = await cache.match(request)

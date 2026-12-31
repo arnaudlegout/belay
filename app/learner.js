@@ -1,10 +1,12 @@
-import {Y, IndexeddbPersistence} from '../vendor/belay-vendor.js'
-import {h} from './dom.js'
+import {openStore} from './store.js'
+import {h, download} from './dom.js'
 import {openLink} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
-import {cellsOf, loadIpynb, makeCell, newId, contentOf, digest} from './notebook.js'
+import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest} from './notebook.js'
 import {preload} from './preload.js'
+import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
+import {drawCreated, lock, sidebarToggle} from './ui.js'
 import {relays, turn} from './config.js'
 
 const askName = app => new Promise(resolve => {
@@ -20,6 +22,8 @@ const askName = app => new Promise(resolve => {
 export async function startLearner(app, {id, secret, teacher}) {
   const storageKey = 'belay:learner:' + id
   const me = JSON.parse(localStorage[storageKey] ?? 'null') ?? {name: await askName(app), title: 'Formation', notebooks: []}
+  me.live ??= [] // copies des notebooks montrés en direct : [{id, title}]
+  me.files ??= [] // données reçues : [{id, name, folder, hash, size}]
   const save = () => (localStorage[storageKey] = JSON.stringify(me))
   save()
 
@@ -28,9 +32,44 @@ export async function startLearner(app, {id, secret, teacher}) {
   const heading = h('h1')
   const state = h('span', {className: 'connection', role: 'status'})
   const own = new Map()
-  const live = new Map() // notebooks du prof, jamais enregistrés sur le disque
+  const live = new Map() // notebooks du prof : une copie en lecture seule, gardée après la formation
+  let following = new Set() // ceux qu'il montre en ce moment
   let connected = false, welcomed = false, refused = false, blocked = false, hand = false
   let focused = null, pendingOpen = null, catalog = new Map(), environment = ''
+
+  const blobs = new Blobs('learner/' + id)
+  const tree = new FileTree('learner/' + id, blobs, {
+    course: () => me.files.map(f => ({path: pathIn(f.folder, f.name), hash: f.hash})),
+    notebooks: () => me.notebooks.filter(n => !n.archived && own.has(n.id)).map(n => ({path: notebookPath(n.folder, n.title), doc: own.get(n.id).doc})),
+    onChange: () => draw()
+  })
+  const received = new Set() // empreintes déjà sur cette machine
+  let expected = null
+
+  /** Réclame les données manquantes, l'une après l'autre. */
+  async function fetchFiles() {
+    if (expected || !welcomed) return
+    for (const f of me.files) {
+      if (received.has(f.hash)) continue
+      if (await blobs.has(f.hash)) {
+        received.add(f.hash)
+        continue
+      }
+      if (expected || !welcomed) return
+      expected = f.hash
+      toTeacher({t: 'want-file', hash: f.hash})
+      break
+    }
+    draw()
+  }
+
+  async function onFile(bytes, hash) {
+    if (hash !== expected || (await hashOf(bytes)) !== hash) return
+    await blobs.put(bytes)
+    received.add(hash)
+    expected = null
+    fetchFiles()
+  }
 
   const link = openLink({
     session: id, secret, passive: true, relays, turn,
@@ -43,9 +82,11 @@ export async function startLearner(app, {id, secret, teacher}) {
     },
     onLeave() {
       connected = welcomed = false
+      expected = null
       for (const nb of [...own.values(), ...live.values()]) nb.share.forgetCursors()
       draw()
     },
+    onFile: (bytes, hash) => onFile(bytes, hash).catch(e => console.error(e)),
     onControl: (m, uid) => onControl(m, uid).catch(e => console.error(e)),
     onError(e) {
       console.warn('belay room', e)
@@ -54,7 +95,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   })
   const {userId} = await link.room.getSelf()
   const toTeacher = m => connected && welcomed && link.sendControl(m, teacher)
-  const sendList = () => toTeacher({t: 'notebooks', list: me.notebooks.filter(n => !n.archived).map(({id, source, title}) => ({id, source, title}))})
+  const sendList = () => toTeacher({t: 'notebooks', list: me.notebooks.filter(n => !n.archived).map(({id, source, title}) => ({id, source, title, text: own.has(id) && isText(own.get(id).doc)}))})
   const current = source => me.notebooks.find(n => n.source === source && !n.archived)
 
   async function onControl(m) {
@@ -72,6 +113,12 @@ export async function startLearner(app, {id, secret, teacher}) {
     if (m.t === 'manifest') {
       catalog = new Map(m.given.map((g, order) => [g.source, {title: g.title, folder: g.folder, order}]))
       arrange()
+      const updated = new Map([...me.files.filter(f => !m.withdrawn.includes(f.id)), ...m.files].map(f => [pathIn(f.folder, f.name), f]))
+      const moved = new Set(m.files.map(f => f.id))
+      me.files = [...updated.values()].filter(f => !moved.has(f.id) || m.files.includes(f))
+      save()
+      await blobs.keepOnly(new Set([...me.files.map(f => f.hash), ...tree.hashes()]))
+      fetchFiles()
       for (const source of m.withdrawn) await archive(current(source), 'retiré')
       // On ne demande que ce qui manque ou que le formateur a choisi de remettre à jour.
       for (const g of m.given) if (!(current(g.source)?.version >= g.version)) toTeacher({t: 'want', source: g.source})
@@ -83,7 +130,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       if (n) show('own', n.id)
       else pendingOpen = m.source
     }
-    if (m.t === 'live') setLive(m.list)
+    if (m.t === 'live') await (settingLive = settingLive.then(() => setLive(m)).catch(e => console.error(e)))
     const nb = own.get(m.nb)
     if (nb) {
       if (m.t === 'pull') {
@@ -91,6 +138,7 @@ export async function startLearner(app, {id, secret, teacher}) {
         toTeacher({t: 'status', nb: m.nb, ...nb.status})
       }
       if (m.t === 'run') nb.kernel.run(m.cell)
+      if (m.t === 'answer') nb.kernel.answer(m.cell, String(m.text))
       if (m.t === 'interrupt') nb.kernel.interrupt()
       if (m.t === 'restart') nb.kernel.restart('Python redémarré par le formateur.')
     }
@@ -98,17 +146,15 @@ export async function startLearner(app, {id, secret, teacher}) {
   }
 
   async function openOwn(n, fill) {
-    const doc = new Y.Doc()
-    const store = new IndexeddbPersistence(`belay/${id}/own/${n.id}`, doc)
-    await store.whenSynced
-    if (!cellsOf(doc).length) fill?.(doc)
-    if (!cellsOf(doc).length) cellsOf(doc).insert(0, [makeCell()])
-    const nb = {doc, store, status: {status: 'off'}}
+    const {doc, erase} = await openStore(`belay/${id}/own/${n.id}`)
+    if (!isText(doc) && !cellsOf(doc).length) fill?.(doc)
+    if (!isText(doc) && !cellsOf(doc).length) cellsOf(doc).insert(0, [makeCell()])
+    const nb = {doc, erase, status: {status: 'off'}}
     nb.kernel = new Kernel(doc, (status, detail) => {
       nb.status = {status, detail}
       workspace.setStatus('own/' + n.id, nb.status)
       toTeacher({t: 'status', nb: n.id, status, detail})
-    })
+    }, {tree, cwd: () => pathIn(me.notebooks.find(x => x.id === n.id)?.folder)})
     nb.share = link.share(`u/${userId}/${n.id}`, doc, {peers: () => (welcomed ? [teacher] : []), canWrite: uid => uid === teacher})
     nb.share.awareness.setLocalStateField('user', {name: me.name, color: '#1f6f8b', colorLight: '#1f6f8b33'})
     own.set(n.id, nb)
@@ -135,7 +181,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       nb.share.close()
       own.delete(n.id)
       me.notebooks.splice(me.notebooks.indexOf(n), 1)
-      await nb.store.clearData()
+      await nb.erase()
     } else {
       n.archived = true
       n.title += ` (${reason})`
@@ -163,19 +209,28 @@ export async function startLearner(app, {id, secret, teacher}) {
     if (pendingOpen === source) pendingOpen = null
   }
 
-  function setLive(list) {
-    for (const [key, nb] of live) if (!list.some(n => n.id === key)) {
-      if (workspace.key === 'live/' + key) workspace.empty(h('p', {}, 'Le formateur ne montre plus ce notebook.'))
+  async function openLive({id: key}) {
+    const {doc, erase} = await openStore(`belay/${id}/live/${key}`)
+    live.set(key, {doc, erase, share: link.share('live/' + key, doc, {peers: () => (welcomed ? [teacher] : []), canWrite: uid => uid === teacher})})
+  }
+
+  // Une copie n'est effacée que si le formateur la retire ; s'il arrête le direct, elle reste telle quelle.
+  let settingLive = Promise.resolve()
+  async function setLive({list, withdrawn = []}) {
+    for (const key of withdrawn.filter(key => live.has(key))) {
+      const nb = live.get(key)
+      if (workspace.key === 'live/' + key) workspace.empty(h('p', {}, 'Le formateur a retiré ce notebook.'))
       nb.share.close()
-      nb.doc.destroy()
       live.delete(key)
+      await nb.erase()
     }
-    for (const {id: key, title} of list) {
-      if (!live.has(key)) {
-        const doc = new Y.Doc()
-        live.set(key, {title, doc, share: link.share('live/' + key, doc, {peers: () => [teacher], canWrite: uid => uid === teacher})})
-      }
-      live.get(key).share.pull(teacher)
+    following = new Set(list.map(n => n.id))
+    me.live = [...list.map(({id, title}) => ({id, title})), ...me.live.filter(n => !following.has(n.id) && !withdrawn.includes(n.id))]
+    save()
+    for (const n of list) {
+      if (!live.has(n.id)) await openLive(n)
+      workspace.rename('live/' + n.id, n.title)
+      live.get(n.id).share.pull(teacher)
     }
   }
 
@@ -190,30 +245,40 @@ export async function startLearner(app, {id, secret, teacher}) {
     tellWhere()
   }
 
-  function show(kind, nbId) {
+  async function show(kind, nbId) {
     focused = null
     if (kind === 'own') {
       const {doc, kernel, share, status} = own.get(nbId)
       workspace.open({
-        key: 'own/' + nbId, title: me.notebooks.find(n => n.id === nbId).title, context: 'Mon notebook, enregistré dans ce navigateur',
+        key: 'own/' + nbId, title: me.notebooks.find(n => n.id === nbId).title, context: 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
         doc, awareness: share.awareness, status, exportable: true, onFocus,
-        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.')}
+        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text)}
       })
     } else {
-      const {title, doc, share} = live.get(nbId)
-      workspace.open({key: 'live/' + nbId, title, context: 'Notebook du formateur, en direct', doc, awareness: share.awareness, readOnly: true})
+      const {doc, share} = live.get(nbId)
+      const {title} = me.live.find(n => n.id === nbId)
+      if (!isText(doc) && !cellsOf(doc).length) await Promise.race([new Promise(done => doc.once('update', done)), new Promise(done => setTimeout(done, 3000))])
+      if (!live.has(nbId)) return
+      if (!isText(doc) && !cellsOf(doc).length) return workspace.empty(h('p', {}, 'Ce notebook du formateur n’est pas encore arrivé. Il s’affichera à votre prochaine connexion avec lui.'))
+      workspace.open({key: 'live/' + nbId, title, context: liveContext(nbId), doc, awareness: share.awareness, readOnly: true, exportable: true})
     }
     tellWhere()
     draw()
   }
 
-  const item = (key, label, onclick) =>
-    h('button', {className: 'item', ariaCurrent: workspace.key === key ? 'true' : null, onclick}, h('span', {className: 'label'}, label))
+  const isLive = key => welcomed && following.has(key)
+  const liveContext = key => `Notebook du formateur, lecture seule. ${isLive(key) ? 'Vous le suivez en direct, et votre copie reste dans ce navigateur.' : 'Voici votre copie, enregistrée dans ce navigateur.'}`
+
+  const item = (key, label, onclick, ...extra) =>
+    h('button', {className: 'item', ariaCurrent: workspace.key === key ? 'true' : null, onclick}, h('span', {className: 'label'}, label), ...extra)
 
   const collapsed = new Set()
-  const folders = () => [...new Set(me.notebooks.filter(n => !n.archived).map(n => n.folder ?? null))].sort((a, b) => (a === null) - (b === null))
+  const folders = () => [...new Set([...me.notebooks.filter(n => !n.archived), ...me.files].map(n => n.folder ?? null))].sort((a, b) => (a === null) - (b === null))
   function drawFolder(name) {
     const list = me.notebooks.filter(n => !n.archived && (n.folder ?? null) === name).map(n => item('own/' + n.id, n.title, () => show('own', n.id)))
+    list.push(...me.files.filter(f => (f.folder ?? null) === name).map(f =>
+      h('button', {className: 'item file', title: 'Télécharger', disabled: !received.has(f.hash), onclick: async () => download(f.name.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')},
+        h('span', {className: 'label'}, f.name), h('small', {}, received.has(f.hash) ? sizeText(f.size) : 'en attente'))))
     if (name === null) return h('div', {className: 'folder'}, list)
     const closed = collapsed.has(name)
     return h('div', {className: 'folder'},
@@ -223,6 +288,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   }
 
   function draw() {
+    if (workspace.key?.startsWith('live/')) workspace.setContext(workspace.key, liveContext(workspace.key.slice(5)))
     heading.textContent = me.title
     document.title = me.title + ' · Belay'
     state.dataset.on = String(welcomed)
@@ -234,12 +300,14 @@ export async function startLearner(app, {id, secret, teacher}) {
     help.textContent = hand ? 'Annuler la demande d’aide' : 'Demander de l’aide'
     help.disabled = !welcomed
     sidebar.replaceChildren(...[
-      h('section', {}, h('h3', {}, 'Formateur en direct'),
-        live.size ? [...live].map(([key, n]) => item('live/' + key, n.title, () => show('live', key)))
-          : h('p', {className: 'hint'}, 'Rien à suivre pour l’instant.')),
+      h('section', {}, h('h3', {}, 'Notebooks du formateur'),
+        live.size ? me.live.filter(n => live.has(n.id)).map(n => item('live/' + n.id, n.title, () => show('live', n.id),
+          isLive(n.id) ? h('small', {className: 'live'}, 'en direct') : h('small', {}, 'copie'), lock()))
+          : h('p', {className: 'hint'}, 'Rien pour l’instant.')),
       h('section', {}, h('h3', {}, 'Mes notebooks'),
         environment && h('p', {className: 'hint'}, environment),
         folders().map(drawFolder),
+        drawCreated(tree, blobs),
         h('button', {onclick: async () => {
           const n = {id: newId(), title: `Brouillon ${me.notebooks.length + 1}`}
           await openOwn(n)
@@ -258,13 +326,15 @@ export async function startLearner(app, {id, secret, teacher}) {
     draw()
   }})
   for (const n of me.notebooks) await openOwn(n)
+  for (const n of me.live) await openLive(n)
   app.replaceChildren(h('div', {className: 'layout'},
-    h('header', {className: 'top'}, h('span', {className: 'brand'}, 'Belay'), heading, state, help),
+    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, state, help),
     sidebar, workspace.el))
   const first = me.notebooks.find(n => !n.archived)
   if (first) show('own', first.id)
   else workspace.empty(h('h2', {}, `Bonjour ${me.name}`), h('p', {}, 'Vos notebooks apparaîtront ici dès que le formateur les distribuera.'))
   sendList()
+  for (const f of me.files) if (await blobs.has(f.hash)) received.add(f.hash)
   draw()
   preload((done, total, failed) => {
     environment = done < total ? `Téléchargement de Python : ${done} sur ${total}`

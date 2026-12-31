@@ -16,6 +16,7 @@ export async function preload(onProgress) {
   PRELOAD.forEach(visit)
   const urls = [
     new URL('./kernel-worker.js', import.meta.url).href, // sinon absent tant que rien n'a été exécuté
+    new URL('./kernel.py', import.meta.url).href,
     ...['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip'].map(f => PYODIDE + f),
     ...[...names].map(n => new URL(lock.packages[n].file_name, PYODIDE).href),
     ...Object.values(WHEELS)

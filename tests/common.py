@@ -33,7 +33,7 @@ def notebook(*cells):
 def create_session(page, url, title="Formation test"):
     page.goto(url)
     page.get_by_label("Nom de la formation").fill(title)
-    page.get_by_role("button", name="Créer").click()
+    page.get_by_role("button", name="Créer vide").click()
     page.locator("[data-invite]").wait_for()
 
 def open_file(page, name, content):

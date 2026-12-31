@@ -1,11 +1,15 @@
 // Menus, dialogues et sélection de fichiers. Ils vivent hors de la barre latérale, qui est redessinée souvent.
-import {h} from './dom.js'
+import {h, download} from './dom.js'
+import {sizeText} from './files.js'
 
 /** Menu contextuel sous un bouton. items : [libellé, action] ; les valeurs fausses sont ignorées. */
+const LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+export const lock = () => h('span', {className: 'lock', role: 'img', ariaLabel: 'Lecture seule', title: 'Lecture seule', innerHTML: LOCK})
+
 export function menu(button, items) {
   const el = h('div', {className: 'menu', popover: 'auto', role: 'menu'},
-    items.filter(Boolean).map(([label, action, danger]) =>
-      h('button', {role: 'menuitem', className: danger ? 'danger' : '', onclick: () => (el.hidePopover(), action())}, label)))
+    items.filter(Boolean).map(([label, action, danger, hint]) =>
+      h('button', {role: 'menuitem', className: danger ? 'danger' : '', ariaLabel: label, ariaDescription: hint, onclick: () => (el.hidePopover(), action())}, label, hint && h('small', {}, hint))))
   el.addEventListener('toggle', e => e.newState === 'closed' && el.remove())
   el.addEventListener('keydown', e => {
     const step = {ArrowDown: 1, ArrowUp: -1}[e.key]
@@ -68,9 +72,22 @@ export function editInPlace(button, value, onDone) {
 /** Liste à cocher. items : [{id, label, hint, checked}] ; rend l'ensemble des id cochés, ou null si annulé. */
 export function choose(title, submit, explanation, items) {
   const boxes = items.map(i => h('input', {type: 'checkbox', checked: i.checked, value: i.id}))
+  const count = h('small', {})
+  const all = h('input', {type: 'checkbox', onchange: () => {
+    for (const b of boxes) b.checked = all.checked
+    refresh()
+  }})
+  const refresh = () => {
+    const n = boxes.filter(b => b.checked).length
+    all.checked = n === boxes.length
+    all.indeterminate = n > 0 && n < boxes.length
+    count.textContent = `${n} sur ${boxes.length}`
+  }
+  refresh()
   return dialog(title, submit, h('div', {},
     h('p', {}, explanation),
-    h('div', {className: 'checklist'}, items.map((i, k) =>
+    boxes.length > 1 && h('label', {className: 'check-all'}, all, h('span', {className: 'label'}, 'Tout sélectionner'), count),
+    h('div', {className: 'checklist', onchange: refresh}, items.map((i, k) =>
       h('label', {}, boxes[k], h('span', {className: 'label'}, i.label), i.hint && h('small', {}, i.hint))))),
   () => new Set(boxes.filter(b => b.checked).map(b => b.value)))
 }
@@ -78,7 +95,7 @@ export function choose(title, submit, explanation, items) {
 /** Ouvre le sélecteur du système : plusieurs fichiers, ou un répertoire entier. */
 export function pickFiles({directory = false} = {}) {
   return new Promise(resolve => {
-    const input = h('input', {type: 'file', multiple: true, hidden: true, accept: directory ? null : '.ipynb'})
+    const input = h('input', {type: 'file', multiple: true, hidden: true})
     if (directory) input.webkitdirectory = true
     const finish = files => (input.remove(), resolve(files))
     input.addEventListener('change', () => finish([...input.files]))
@@ -89,12 +106,13 @@ export function pickFiles({directory = false} = {}) {
 }
 
 const SHORTCUTS = {
-  'Partout': [['Maj+Entrée', 'Exécuter et passer à la suivante'], ['Ctrl+Entrée', 'Exécuter sur place'], ['Alt+Entrée', 'Exécuter et insérer dessous']],
+  'Partout': [['Maj+Entrée', 'Exécuter et passer à la suivante'], ['Ctrl+Entrée', 'Exécuter sur place'], ['Ctrl+A', 'Sélectionner toute la cellule ou, après un clic dans une sortie, toute la sortie'], ['Alt+Entrée', 'Exécuter et insérer dessous'],
+    ['Ctrl+B', 'Replier ou déplier la barre de gauche']],
   'Mode édition': [['Échap', 'Passer en mode commande'], ['Tab', 'Indenter'], ['Ctrl+Maj+-', 'Couper la cellule en deux au curseur']],
   'Mode commande': [['Entrée', 'Modifier la cellule'], ['↑ ↓ ou K J', 'Changer de cellule'], ['A / B', 'Insérer au-dessus / dessous'],
-    ['X / C / V', 'Couper / copier / coller dessous'], ['Maj+V', 'Coller au-dessus'], ['D D', 'Supprimer'], ['Z', 'Annuler la suppression'],
+    ['X / C / V', 'Couper / copier / coller dessous'], ['Maj+V', 'Coller au-dessus'], ['Z', 'Rétablir la cellule coupée'],
     ['M / Y / R', 'Markdown / code / texte brut'], ['1 à 6', 'Titre de niveau 1 à 6'], ['Maj+M', 'Fusionner avec la suivante'],
-    ['I I', 'Arrêter le calcul'], ['0 0', 'Redémarrer Python'], ['H', 'Afficher cette aide']]
+    ['H', 'Afficher cette aide']]
 }
 
 export function showShortcuts() {
@@ -106,4 +124,35 @@ export function showShortcuts() {
   el.addEventListener('close', () => el.remove())
   document.body.append(el)
   el.showModal()
+}
+
+/** Fichiers écrits par Python, à récupérer d'un clic. */
+export const drawCreated = (tree, blobs) => tree.local.length > 0 && h('div', {className: 'folder'},
+  h('p', {className: 'hint'}, 'Fichiers créés par Python'),
+  tree.local.map(f => h('button', {className: 'item', title: 'Télécharger ' + f.path, onclick: async () => download(f.path.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')},
+    h('span', {className: 'label'}, f.path.replace('/formation/', '')), h('small', {}, sizeText(f.size)))))
+
+const PANEL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M9.500 5v14"/></svg>'
+
+/** Bouton (et Ctrl+B) qui replie la barre latérale ; le choix est gardé d'une visite à l'autre. */
+export function sidebarToggle() {
+  const button = h('button', {className: 'toggle', innerHTML: PANEL, onclick: () => apply(!closed)})
+  let closed = localStorage['belay:sidebar'] === 'closed'
+  const apply = value => {
+    closed = value
+    localStorage['belay:sidebar'] = closed ? 'closed' : 'open'
+    document.documentElement.classList.toggle('no-sidebar', closed)
+    button.title = (closed ? 'Afficher' : 'Masquer') + ' la barre de gauche (Ctrl+B)'
+    button.ariaLabel = button.title
+    button.ariaExpanded = String(!closed)
+  }
+  apply(closed)
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'b') return
+    e.preventDefault()
+    apply(!closed)
+  }, {capture: true})
+  /** Nombre d'événements à signaler quand la barre est repliée. */
+  button.notify = n => n ? (button.dataset.badge = n) : delete button.dataset.badge
+  return button
 }

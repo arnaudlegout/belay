@@ -46,6 +46,7 @@ with site() as (browser, url):
     expect(card("Bob")).to_be_visible(); assert card("Bob").locator(".error-output").count() == 0
     alice.get_by_role("button", name="Demander de l’aide").click()
     expect(card("Alice").locator(".hand")).to_be_visible(timeout=5_000)
+    prof.locator(".toggle").click(); expect(prof.locator(".toggle")).to_have_attribute("data-badge", "1"); prof.locator(".toggle").click()
     step("vue d'ensemble : erreur et demande d'aide visibles")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/overview.png"); alice.screenshot(path=f"{SHOTS}/alice.png")
 
@@ -79,6 +80,7 @@ with site() as (browser, url):
     expect(alice.locator(".connection")).to_contain_text("Formateur non connecté", timeout=40_000)
     step("départ du prof détecté")
     cell(alice, 2).locator(".cm-content").click(); alice.keyboard.press("Control+End"); alice.keyboard.type("  # hors ligne")
+    expect(cell(alice, 2).locator(".cm-content")).to_contain_text("# hors ligne")
     alice.reload()
     expect(cell(alice, 2).locator(".cm-content")).to_contain_text("# hors ligne", timeout=15_000)
     prof.goto(prof_url)
