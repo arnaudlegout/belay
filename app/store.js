@@ -6,6 +6,11 @@ import {Y, IndexeddbPersistence} from '../vendor/belay-vendor.js'
 
 const PREFIX = 'belay:pending:'
 const WINDOW = 5000 // ms : bien plus que le temps d'écriture d'IndexedDB
+/** Documents ouverts, par nom. */
+export const opened = new Map()
+const watchers = new Set()
+/** f(nom, effacé) est appelée à chaque modification d'un document, et quand il est effacé. */
+export const watch = f => watchers.add(f)
 const recent = new Map() // nom -> [{at, update}]
 
 const fresh = list => list.filter(u => u.at > Date.now() - WINDOW)
@@ -35,7 +40,9 @@ export async function openStore(name) {
   const store = new IndexeddbPersistence(name, doc)
   await store.whenSynced
   recent.set(name, [])
+  opened.set(name, doc)
   doc.on('update', (update, origin) => {
+    if (opened.get(name) === doc) watchers.forEach(f => f(name, false))
     if (origin !== store && recent.has(name)) recent.set(name, [...fresh(recent.get(name)), {at: Date.now(), update}])
   })
   const pending = localStorage[PREFIX + name]
@@ -45,6 +52,8 @@ export async function openStore(name) {
   }
   return {doc, store, erase() {
     recent.delete(name)
+    opened.delete(name)
+    watchers.forEach(f => f(name, true))
     localStorage.removeItem(PREFIX + name)
     return store.clearData()
   }}

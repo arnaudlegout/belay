@@ -1,12 +1,13 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, sidebarToggle, menu, askName, choose, pickFiles, editInPlace} from './ui.js'
+import {drawCreated, shortcutsButton, sidebarToggle, menu, askName, choose, pickFiles, editInPlace} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
 import {FOLDERS, evaluationTemplate, notebookTemplate} from './template.js'
 import {zip} from './zip.js'
+import {backupBox, backupNotice, follow, touch} from './backup.js'
 import {Overview} from './overview.js'
 import {cellsOf, isText, makeCell, loadIpynb, replaceIpynb, toIpynb, hasError, newId, contentOf} from './notebook.js'
 import {Blobs, FileTree, MAX_FILE, notebookPath, pathIn, sizeText} from './files.js'
@@ -21,7 +22,12 @@ export async function startTeacher(app, session, exercises) {
   session.unshown ??= [] // notebooks montrés en direct puis retirés : les apprenants effacent leur copie
   session.folders ??= [] // [{id, name, path, collapsed}] ; path : répertoire d'origine sur le disque
   session.files ??= [] // données : [{id, name, folder, hash, size, given, reserved}] ; given : empreinte de la version envoyée
-  const save = () => (localStorage['belay:prof:' + session.id] = JSON.stringify(session))
+  const save = () => {
+    const text = JSON.stringify(session)
+    if (localStorage['belay:prof:' + session.id] === text) return
+    localStorage['belay:prof:' + session.id] = text
+    touch(session.id)
+  }
   const workspace = new Workspace()
   const sidebar = h('nav', {className: 'sidebar', ariaLabel: 'Notebooks et apprenants'})
   const toggle = sidebarToggle()
@@ -59,7 +65,8 @@ export async function startTeacher(app, session, exercises) {
     notebooks: () => session.notebooks.filter(n => own.has(n.id)).map(n => ({path: notebookPath(folderName(n.folder), n.title), doc: own.get(n.id).doc})),
     onChange: () => draw()
   })
-  const tidyFiles = () => blobs.keepOnly(new Set([...session.files.flatMap(f => [f.hash, f.given]), ...tree.hashes()])).catch(e => console.warn('fichiers', e))
+  const hashes = () => [...session.files.flatMap(f => [f.hash, f.given]), ...tree.hashes()].filter(Boolean)
+  const tidyFiles = () => blobs.keepOnly(new Set(hashes())).catch(e => console.warn('fichiers', e))
   /** Données utiles à un répertoire : celles qu'il contient et celles des répertoires qui le contiennent. */
   const relatedFiles = id => {
     const name = folderName(id), inside = family(id)
@@ -188,7 +195,7 @@ export async function startTeacher(app, session, exercises) {
         nb.sent.set('snapshot', JSON.stringify({ipynb: toIpynb(nb.doc, {keepOutputs: false})}))
         nb.sent.set('content', contentOf(nb.doc))
       })
-      // L'horodatage reste croissant même si la clé a été reprise sur un autre ordinateur.
+      // L'horodatage reste croissant même si la formation a été reprise depuis une sauvegarde.
       n.version = Date.now()
       n.reserved = false
       nb.modified = false
@@ -801,10 +808,11 @@ export async function startTeacher(app, session, exercises) {
       h('h1', {}, session.title),
       h('span', {className: 'role'}, 'Formateur'),
       collectButton,
-      h('button', {onclick: () => download(`cle-${session.title}.json`, JSON.stringify(session))}, 'Sauvegarder la clé'),
-      h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')),
-    notice, sidebar, workspace.el))
+      backupBox(),
+      h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation'), shortcutsButton()),
+    h('div', {className: 'notices'}, backupNotice(), notice), sidebar, workspace.el))
   const first = ordered()[0]
+  follow({session, blobs, hashes})
   if (exercises) await applyTemplate(exercises)
   else if (first) show('prof', first.id)
   else {

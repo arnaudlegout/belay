@@ -16,7 +16,7 @@ with site() as (browser, url):
     prof = new_page(browser, "prof", problems); prof.goto(url)
     prof.get_by_label("Nom de la formation").fill("Data 2027")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/home.png")
-    with prof.expect_file_chooser() as fc: prof.get_by_role("button", name="Créer et choisir les exercices").click()
+    with prof.expect_file_chooser() as fc: prof.get_by_role("button", name="Créer une formation Elara").click()
     fc.value.set_files(root)
     prof.locator(".checklist label", has_text="corrigé").locator("input").uncheck(timeout=15_000)
     print("proposés :", prof.locator(".checklist .label").all_inner_texts()); prof.get_by_role("button", name="Envoyer").click()
@@ -47,12 +47,12 @@ with site() as (browser, url):
     print(dl.value.suggested_filename, z.namelist(), "|", prof.locator(".notice").inner_text())
     assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Très bien, été 😀" in z.read("Alice_évaluation.txt").decode()
     # Même nom : on ouvre l'existante
-    prof.goto(url); prof.get_by_label("Nom de la formation").fill("  data  2027 "); prof.get_by_role("button", name="Créer vide").click()
+    prof.goto(url); prof.get_by_label("Nom de la formation").fill("  data  2027 "); prof.get_by_role("button", name="Créer une formation vide").click()
     prof.locator("[data-invite]").wait_for(); assert prof.url == page_url, prof.url; assert prof.locator(".folder-name").count() == 5
     # Suppression, puis recréation sous le même nom
     prof.goto(url); expect(prof.locator(".sessions li")).to_have_count(1); prof.get_by_role("button", name="Supprimer Data 2027").click()
     expect(prof.locator(".sessions li")).to_have_count(0); prof.wait_for_timeout(500)
     left = prof.evaluate("Promise.all([indexedDB.databases(), Object.keys(localStorage)]).then(([d, l]) => [...d.map(x => x.name).filter(n => n.startsWith('belay/')), ...l.filter(k => k.startsWith('belay:') && k !== 'belay:sidebar')])")
     assert not left, left
-    prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer vide").click(); prof.locator("[data-invite]").wait_for(); assert prof.url != page_url
+    prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer une formation vide").click(); prof.locator("[data-invite]").wait_for(); assert prof.url != page_url
     step("même nom rouvert, suppression complète, recréation OK"); print("erreurs JS :", problems); raise SystemExit(bool(problems))

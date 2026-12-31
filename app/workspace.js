@@ -2,7 +2,7 @@
 import {h, download} from './dom.js'
 import {NotebookView, TextView} from './view.js'
 import {isText, textOf, toIpynb} from './notebook.js'
-import {lock, showShortcuts} from './ui.js'
+import {icon, iconButton, lock, showShortcuts} from './ui.js'
 
 const STATUS = {off: 'Python arrêté', loading: 'Démarrage de Python…', idle: 'Python prêt', busy: 'Calcul en cours'}
 
@@ -44,15 +44,16 @@ export class Workspace {
     const c = !text && nb.controls
     this.el.replaceChildren(
       h('header', {className: 'nb-head'},
-        h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock()), h('p', {className: 'context'})),
-        h('div', {className: 'nb-tools'},
-          !text && this.statusEl,
-          c && h('button', {onclick: () => this.view.runAll()}, 'Tout exécuter'),
-          c && h('button', {onclick: c.interrupt}, 'Arrêter le calcul'),
-          c && h('button', {onclick: () => confirm('Redémarrer Python ? Les variables seront perdues, pas le code.') && c.restart()}, 'Redémarrer Python'),
-          text && !nb.readOnly && h('span', {className: 'kernel'}, 'Enregistré automatiquement'),
-          !text && h('button', {onclick: showShortcuts}, 'Raccourcis'),
-          nb.exportable && h('button', {onclick: () => text ? download(nb.title, textOf(nb.doc).toString(), 'text/plain') : download(nb.title + '.ipynb', JSON.stringify(toIpynb(nb.doc), null, 1))}, 'Télécharger'))),
+        h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock(),
+          nb.exportable && iconButton('download', `Télécharger (${text ? '.txt' : '.ipynb'})`, () => text ? download(nb.title, textOf(nb.doc).toString(), 'text/plain') : download(nb.title + '.ipynb', JSON.stringify(toIpynb(nb.doc), null, 1)))), h('p', {className: 'context'})),
+        // L'état a sa propre ligne, toujours présente : son texte change sans rien déplacer.
+        c && h('div', {className: 'nb-side'},
+          h('div', {className: 'kernel-tools', role: 'group', ariaLabel: 'Python'},
+            h('button', {onclick: () => this.view.runAll()}, icon('runAll'), 'Tout exécuter'),
+            h('button', {onclick: c.interrupt}, icon('stop'), 'Arrêter le calcul'),
+            h('button', {onclick: () => confirm('Redémarrer Python ? Les variables seront perdues, pas le code.') && c.restart()}, icon('restart'), 'Redémarrer Python')),
+          this.statusEl),
+        text && !nb.readOnly && h('span', {className: 'kernel'}, 'Enregistré automatiquement')),
       this.view.el)
     this.text = text
     this.setContext(nb.key, nb.context)
@@ -73,6 +74,6 @@ export class Workspace {
   setStatus(key, {status, detail}) {
     if (key !== this.key || !this.statusEl) return
     this.statusEl.dataset.status = status
-    this.statusEl.textContent = detail || STATUS[status]
+    this.statusEl.textContent = this.statusEl.title = detail || STATUS[status]
   }
 }

@@ -58,6 +58,13 @@ with site() as (browser, url):
     if SHOTS: p.screenshot(path=f"{SHOTS}/collapsed.png")
     p.reload(); cell(p, 1).wait_for(); check("Repli conservé au rechargement", p.locator(".sidebar").is_visible(), False)
     cell(p, 1).locator(".cm-content").click(); p.keyboard.press("Control+b"); check("Ctrl+B déplie", p.locator(".sidebar").is_visible(), True)
+    # Le texte d'état de Python change sans déplacer les boutons ni le notebook
+    where = lambda: [p.get_by_role("button", name=n, exact=True).bounding_box() for n in ("Tout exécuter", "Redémarrer Python")] + [p.locator(".cells").bounding_box()]
+    seen = set()
+    for text in ("", "Python prêt", "Installation de scikit-learn et de ses dépendances, " * 5):
+        p.locator(".kernel").evaluate("(e, t) => (e.textContent = t)", text); seen.add(json.dumps(where()))
+    check("Boutons immobiles quand l'état change", len(seen), 1)
+    if SHOTS: p.screenshot(path=f"{SHOTS}/status.png")
     lost = 0
     for i in range(12):  # recharger aussitôt après la frappe ne doit rien perdre
         cell(p, 1).locator(".cm-content").click(); p.keyboard.press("Control+End"); p.keyboard.type(f" #{i}fin"); p.reload()

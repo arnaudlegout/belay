@@ -18,21 +18,22 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 
 - **Python** : Pyodide et IPython dans un Web Worker, un par notebook (`app/kernel-worker.js`, `app/kernel.js`).
 - **Notebooks** : un document Yjs par notebook, enregistré dans IndexedDB, importé et exporté en `.ipynb` (`app/notebook.js`). Les toutes dernières frappes sont aussi notées quand la page se ferme, pour ne rien perdre (`app/store.js`).
-- **Modèle de formation** : « Créer et choisir les exercices » prépare `EspaceProf` (`notebook_prof.ipynb`, montré en direct aux apprenants, en lecture seule), `EspaceFormation`, `EspaceEvaluation` et `Exos` (contenu dans `app/template.js`).
+- **Modèle de formation** : « Créer une formation Elara » prépare `EspaceProf` (`notebook_prof.ipynb`, montré en direct aux apprenants, en lecture seule), `EspaceFormation`, `EspaceEvaluation` et `Exos` (contenu dans `app/template.js`).
 - **Deux façons de partager** : « Montrer en direct » fait suivre le notebook du formateur en lecture seule, et chaque apprenant en garde une copie synchronisée, consultable sans le formateur. « Distribuer » donne à chacun son exemplaire, que lui et le formateur peuvent modifier. Arrêter le direct laisse les copies en place ; « Retirer chez les apprenants » les efface.
 - **Évaluations** : `evaluation.txt` est un fichier texte partagé, suivi comme un notebook. « Collecter les évaluations » produit un zip avec un `<apprenant>_évaluation.txt` par personne, y compris pour les absents déjà passés.
 - **Répertoires** : l'arborescence d'un répertoire importé est conservée. Renommé ou non dans Belay, un notebook reste relié à son fichier d'origine : réimporter le même répertoire propose de remplacer les notebooks modifiés sur le disque.
 - **Fichiers** : Python voit la formation sous `/formation`, un répertoire par répertoire de Belay, et démarre dans celui du notebook (`app/files.js`). Les données importées (100 Mo par fichier au plus) sont distribuées comme les notebooks. Les fichiers créés par Python sont gardés dans le navigateur et visibles des autres notebooks.
 - **Éditeur** : interface propre à Belay, avec les raccourcis usuels de Jupyter (`app/view.js`, touche H pour la liste) et le LaTeX par KaTeX (`app/markdown.js`).
 - **Liaison** : WebRTC avec Trystero (`app/link.js`). Le formateur est actif et les apprenants passifs, donc ils ne se connectent jamais entre eux. Les relais publics Nostr servent seulement à la mise en relation, avec des messages chiffrés.
+- **Sauvegarde automatique** : dans Chrome et Edge (Firefox ne le permet pas : Belay y fonctionne, avec un avertissement), une case à cocher écrit les formations dans un répertoire du disque choisi une fois pour toutes (`app/backup.js`). Toutes les 10 secondes, seuls les notebooks modifiés sont réécrits. Une formation effacée du navigateur réapparaît à l'accueil, et « Restaurer des formations perdues » reprend d'un coup toutes celles qui manquent ; la supprimer dans Belay supprime sa sauvegarde.
 - **Cache** : le service worker (`sw.js`) garde l'application et l'environnement Python pour les visites suivantes.
 
 ## Confidentialité
 
-- Ce dépôt et le site publié ne contiennent que l'application. `.gitignore` exclut les `.ipynb` et les clés de formation.
+- Ce dépôt et le site publié ne contiennent que l'application. `.gitignore` exclut les `.ipynb`.
 - Un notebook ne part que vers les apprenants acceptés par le formateur, et seulement s'il est montré en direct ou distribué.
 - Le lien d'invitation contient l'identité publique du formateur : un apprenant ignore tout autre pair.
-- La clé de formation sauvegardée (`cle-*.json`) permet de se faire passer pour le formateur. Ne la partagez pas. Elle ne contient pas les notebooks.
+- Le répertoire de sauvegarde contient les notebooks, le travail des apprenants et de quoi se faire passer pour le formateur. Ne le partagez pas.
 - Les sorties HTML sont affichées sans exécuter de script.
 
 ## Réglages
@@ -51,6 +52,7 @@ Ils pilotent Chrome et passent par les vrais relais publics :
     uv run --with playwright python tests/test_interrupt.py
     uv run --with playwright python tests/test_editor.py
     uv run --with playwright python tests/test_setup.py
+    uv run --with playwright python tests/test_backup.py
     uv run --with playwright python tests/test_folders.py
     uv run --with playwright python tests/test_files.py
     uv run --with playwright python tests/test_p2p.py

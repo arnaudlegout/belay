@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {drawCreated, lock, sidebarToggle} from './ui.js'
+import {drawCreated, lock, shortcutsButton, sidebarToggle} from './ui.js'
 import {relays, turn} from './config.js'
 
 const askName = app => new Promise(resolve => {
@@ -290,7 +290,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   function draw() {
     if (workspace.key?.startsWith('live/')) workspace.setContext(workspace.key, liveContext(workspace.key.slice(5)))
     heading.textContent = me.title
-    document.title = me.title + ' · Belay'
+    document.title = `${me.name} · ${me.title} · Belay`
     state.dataset.on = String(welcomed)
     state.textContent = welcomed ? 'Relié au formateur'
       : refused ? 'Le formateur a refusé l’accès'
@@ -328,7 +328,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   for (const n of me.notebooks) await openOwn(n)
   for (const n of me.live) await openLive(n)
   app.replaceChildren(h('div', {className: 'layout'},
-    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, state, help),
+    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, help, shortcutsButton()),
     sidebar, workspace.el))
   const first = me.notebooks.find(n => !n.archived)
   if (first) show('own', first.id)

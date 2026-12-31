@@ -26,6 +26,7 @@ with site() as (browser, url):
         prof.locator(".request", has_text=name).get_by_role("button", name="Accepter").click()
         expect(p.locator(".connection")).to_have_text("Relié au formateur", timeout=10_000)
         p.locator(".nb-head h2", has_text="Exercice 3").wait_for(timeout=10_000)
+    for name, p in people.items(): assert p.locator(".top .me").inner_text() == name and p.title().startswith(name + " · ")
     step("acceptés, notebook distribué reçu")
 
     # Direct : ce que tape le prof apparaît chez l'apprenant

@@ -4,6 +4,7 @@ import {startTeacher} from './teacher.js'
 import {startLearner} from './learner.js'
 import {newId} from './notebook.js'
 import {forgetPending} from './store.js'
+import {authorize, backup, backupBox, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, ready, repair, restore, saved, supported} from './backup.js'
 import {Blobs} from './files.js'
 import {pickFiles} from './ui.js'
 import {FOLDERS} from './template.js'
@@ -37,8 +38,8 @@ function onlyTab(name) {
 const PREFIX = 'belay:prof:'
 const sessions = () => Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).map(k => JSON.parse(localStorage[k]))
   .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+const plain = t => t.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr')
 const sameTitle = title => {
-  const plain = t => t.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr')
   return sessions().find(s => plain(s.title) === plain(title))
 }
 
@@ -61,19 +62,21 @@ async function newSession(title) {
 async function deleteSession(s) {
   return navigator.locks.request(PREFIX + s.id, {ifAvailable: true}, async lock => {
     if (!lock) return false
-    for (const {name} of await indexedDB.databases()) {
-      // Un même navigateur peut aussi contenir l'espace apprenant de cette formation : on n'y touche pas.
-      if (['prof/', 'sent/', 'u/'].some(part => name.startsWith(`belay/${s.id}/${part}`))) indexedDB.deleteDatabase(name)
-    }
+    await eraseSaved(s.id)
+    // Un même navigateur peut aussi contenir l'espace apprenant de cette formation : on n'y touche pas.
+    await eraseDocs(s.id)
     for (const part of ['prof/', 'sent/', 'u/']) forgetPending(`belay/${s.id}/${part}`)
     await Blobs.removeAll('prof/' + s.id)
     localStorage.removeItem('belay:files:prof/' + s.id)
     localStorage.removeItem(PREFIX + s.id)
+    forgetDate(s.id)
     return true
   })
 }
 
 const count = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`
+const when = t => new Date(t).toLocaleString('fr', {dateStyle: 'short', timeStyle: 'short'})
+const date = t => (t ? when(t) : 'date inconnue')
 const TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>'
 
 function home() {
@@ -85,6 +88,8 @@ function home() {
     if (!title.reportValidity()) return
     const existing = sameTitle(title.value)
     if (existing) return (location.hash = 'prof=' + existing.id)
+    const kept = entries.find(e => plain(e.index.session.title) === plain(title.value))
+    if (kept) return reopen(kept)
     // Le sélecteur doit s'ouvrir dans la foulée du clic, avant toute attente.
     const exercises = fromTemplate ? await pickFiles({directory: true}) : undefined
     const session = await newSession(title.value)
@@ -92,55 +97,136 @@ function home() {
     await openTeacher(session.id, exercises)
   }
 
-  const restore = async e => {
-    const [file] = e.target.files
-    if (!file) return
-    try {
-      const s = JSON.parse(await file.text())
-      if (!/^[\w-]+$/.test(s.id) || !s.key || !s.secret) throw new Error()
-      if (localStorage[PREFIX + s.id] && !confirm('Cette formation existe déjà ici. Remplacer sa configuration ?')) return
-      const homonym = sameTitle(s.title)
-      if (homonym && homonym.id !== s.id) return alert(`Une autre formation s’appelle déjà « ${s.title} ». Supprimez-la avant de reprendre celle-ci.`)
-      localStorage[PREFIX + s.id] = JSON.stringify({...s, notebooks: [], folders: [], files: []})
-      location.hash = 'prof=' + s.id
-    } catch {
-      alert('Ce fichier n’est pas une clé de formation Belay.')
-    }
+  /** Remet une formation sauvegardée dans le navigateur, puis l'ouvre. */
+  const bringBack = entry => {
+    const {session, savedAt} = entry.index
+    return restore(entry, sameTitle(session.title) ? `${session.title} (sauvegarde du ${when(savedAt)})` : session.title)
   }
+  const reopen = async entry => {
+    const {session} = entry.index
+    app.replaceChildren(h('main', {className: 'home'}, h('h1', {}, session.title), h('p', {className: 'lead', role: 'status'}, 'Ouverture…')))
+    const lost = await bringBack(entry)
+    if (lost) alert(`${count(lost, 'fichier')} de la sauvegarde manque${lost > 1 ? 'nt' : ''}. Le reste a été repris.`)
+    location.hash = 'prof=' + session.id
+  }
+  let entries = [] // formations sauvegardées
 
   const erase = async s => {
+    // Sans accès au répertoire, la sauvegarde resterait et la formation réapparaîtrait.
+    if (backup.enabled && !(await authorize())) return alert('Autorisez d’abord l’accès au répertoire de sauvegarde, pour que la sauvegarde soit supprimée elle aussi.')
     const people = Object.keys(s.learners).length
-    if (!confirm(`Supprimer définitivement « ${s.title} » ?\n\nSes notebooks${people ? `, la copie du travail de ${count(people, 'apprenant')}, y compris les évaluations,` : ''} et son lien d’invitation seront perdus. Les fichiers de votre disque et ce que les apprenants ont chez eux ne sont pas touchés.`)) return
+    if (!confirm(`Supprimer définitivement « ${s.title} » ?\n\nSes notebooks${people ? `, la copie du travail de ${count(people, 'apprenant')}, y compris les évaluations,` : ''} et son lien d’invitation seront perdus${backup.granted ? ', ainsi que sa sauvegarde automatique' : ''}. Vos autres fichiers et ce que les apprenants ont chez eux ne sont pas touchés.`)) return
     if (!(await deleteSession(s))) alert('Cette formation est ouverte dans un autre onglet. Fermez-le d’abord.')
     home()
   }
 
-  const row = s => h('li', {},
-    h('a', {href: '#prof=' + s.id}, s.title,
-      h('small', {}, [s.created && 'créée le ' + new Date(s.created).toLocaleDateString('fr'), count(s.notebooks.length, 'notebook'), count(Object.keys(s.learners).length, 'apprenant')].filter(Boolean).join(', '))),
+  /** Un clic ouvre la version du navigateur ou, si elle n'y est plus, celle de la sauvegarde. */
+  const row = (s, here, entry) => h('li', {},
+    h('a', here ? {href: '#prof=' + s.id} : {href: '#', onclick: e => (e.preventDefault(), reopen(entry).catch(e => message('Reprise impossible', String(e.message || e))))}, s.title,
+      h('small', {}, `${count(s.notebooks.length, 'notebook')}, ${count(Object.keys(s.learners).length, 'apprenant')}`),
+      h('small', {className: 'versions'},
+        h('span', {}, 'Navigateur : ' + (here ? date(modifiedAt(s.id)) : 'absente')),
+        backup.enabled && backup.granted && h('span', {}, 'Sauvegarde : ' + (entry ? date(entry.index.modified) : 'aucune')))),
     h('button', {className: 'trash', title: 'Supprimer', ariaLabel: 'Supprimer ' + s.title, innerHTML: TRASH, onclick: () => erase(s)}))
 
-  const list = sessions()
+  const mine = h('section'), autosave = h('section')
+  const found = h('span', {role: 'status'})
+  const recover = h('button', {title: 'Reprend dans le répertoire de sauvegarde les formations absentes de ce navigateur', onclick: async () => {
+    recover.disabled = true
+    found.textContent = ''
+    try {
+      // Répertoire connu : on le relit. Sinon Chrome demande de le montrer, en s'ouvrant sur les documents.
+      if (!(backup.directory && backup.state !== 'gone' ? await authorize() : (await enable(), backup.granted))) return
+      found.textContent = 'Recherche…'
+      const all = await saved()
+      const lost = all.filter(e => !localStorage[PREFIX + e.index.session.id])
+      for (const e of lost) {
+        found.textContent = `Restauration de « ${e.index.session.title} »…`
+        await bringBack(e)
+      }
+      entries = all
+      const where = `« ${backup.directory.name} »`
+      found.textContent = backup.state === 'gone' ? `Le répertoire ${where} est introuvable. Cliquez à nouveau pour le choisir.`
+        : lost.length ? `${count(lost.length, 'formation')} restaurée${lost.length > 1 ? 's' : ''} : ${lost.map(e => e.index.session.title).join(', ')}.`
+        : all.length ? 'Aucune formation perdue.' : `Aucune formation perdue : le répertoire ${where} ne contient pas de sauvegarde.`
+    } catch (e) {
+      console.warn('restauration', e)
+      found.textContent = `La restauration a échoué : ${e.message}`
+    } finally {
+      recover.disabled = false
+      drawSessions()
+    }
+  }}, 'Restaurer des formations perdues')
+  function drawSessions() {
+    const local = sessions()
+    const list = [...local.map(s => row(s, true, entries.find(e => e.index.session.id === s.id))),
+      ...entries.filter(e => !local.some(s => s.id === e.index.session.id)).map(e => row(e.index.session, false, e))]
+    mine.replaceChildren(...[
+      (list.length > 0 || supported) && h('h2', {}, 'Mes formations'),
+      list.length > 0 ? h('ul', {className: 'sessions'}, list) : supported && h('p', {className: 'hint'}, 'Aucune formation dans ce navigateur.'),
+      supported && h('div', {className: 'row recover'}, recover, found)
+    ].filter(Boolean))
+  }
+  function drawBackup() {
+    const {enabled, granted, directory} = backup
+    autosave.className = enabled && granted ? '' : 'inactive'
+    autosave.replaceChildren(h('h2', {}, 'Sauvegarde'), box,
+      h('p', {className: 'hint'}, !enabled ? 'Pour l’instant, vos formations n’existent que dans ce navigateur : effacer ses données, par exemple en même temps que les cookies, les supprimerait entièrement. Cochez la case et choisissez un répertoire, par exemple « Belay » dans vos documents : une copie y sera tenue à jour, et vous pourrez toujours rouvrir vos formations. '
+        : !granted ? `Le navigateur demande votre accord pour ouvrir le répertoire « ${directory.name} ». Choisissez « Autoriser à chaque visite » pour qu’il ne le redemande plus.`
+        : `Une copie de vos formations est tenue à jour en dehors du navigateur, dans le répertoire « ${directory.name} ». Même si les données du navigateur sont effacées, vous pourrez les rouvrir ici. Ce répertoire contient vos notebooks et votre accès de formateur : ne le partagez pas.`),
+      ...(enabled ? [h('div', {className: 'row'}, !granted && h('button', {className: 'primary', onclick: () => enable()}, 'Autoriser l’accès'), h('button', {onclick: () => enable({change: true})}, 'Changer de répertoire…'))] : []))
+  }
+  const box = backupBox()
+  let known = null
+  async function refresh() {
+    drawBackup()
+    const key = backup.enabled && backup.granted ? backup.directory : null
+    if (key === known) return
+    known = key
+    const found = key ? await saved() : []
+    if (known !== key) return
+    entries = found
+    drawSessions()
+  }
+  drawSessions()
+  onBackup(refresh)
+  ready.then(refresh)
   app.replaceChildren(h('main', {className: 'home'},
     h('h1', {}, 'Belay'),
     h('p', {className: 'lead'}, 'Des notebooks Python qui tournent dans le navigateur de chacun, reliés à celui du formateur.'),
-    list.length > 0 && h('section', {}, h('h2', {}, 'Mes formations'), h('ul', {className: 'sessions'}, list.map(row))),
+    mine,
+    !supported && h('section', {className: 'warning', role: 'alert'}, h('h2', {}, 'Formateur : vos formations n’existent que dans ce navigateur'),
+      h('p', {}, 'Tout leur contenu est enregistré dans l’espace de stockage du navigateur. Si vous l’effacez, par exemple en même temps que les cookies, vous perdez tout. Chrome permet de garder en plus une sauvegarde en dehors du navigateur : même après un effacement ou un plantage, vous rouvrez votre formation comme si de rien n’était.')),
     h('section', {}, h('h2', {}, 'Nouvelle formation'),
-      h('form', {onsubmit: create(true), className: 'row'},
-        h('label', {htmlFor: 'title'}, 'Nom de la formation'), title,
-        h('button', {className: 'primary'}, 'Créer et choisir les exercices'),
-        h('button', {type: 'button', onclick: create(false)}, 'Créer vide')),
-      h('p', {className: 'hint'}, `Belay prépare ${FOLDERS.teacher}, ${FOLDERS.course}, ${FOLDERS.evaluation} et ${FOLDERS.exercises}, puis vous demande le répertoire de vos exercices. Le navigateur peut parler d’« importer » ces fichiers sur le site : ils restent sur votre machine.`)),
-    h('section', {}, h('h2', {}, 'Reprendre sur un autre ordinateur'),
-      h('label', {className: 'file-label'}, 'Choisir une clé de formation sauvegardée', h('input', {type: 'file', accept: '.json', onchange: restore}))),
+      h('form', {onsubmit: create(true)},
+        h('div', {className: 'row'}, h('label', {htmlFor: 'title'}, 'Nom de la formation'), title),
+        h('div', {className: 'kinds'},
+          h('div', {className: 'kind'}, h('button', {className: 'primary'}, 'Créer une formation Elara'),
+            h('p', {}, 'Les répertoires sont déjà prêts :'),
+            h('ul', {}, h('li', {}, `${FOLDERS.teacher} : votre notebook, suivi en direct`), h('li', {}, `${FOLDERS.course} : un notebook pour chaque apprenant`),
+              h('li', {}, `${FOLDERS.evaluation} : le fichier d’évaluation`), h('li', {}, `${FOLDERS.exercises} : vos exercices`)),
+            h('p', {}, 'Belay vous demande ensuite le répertoire de vos exercices. Ils restent sur votre machine, même si le navigateur parle de les « importer ».')),
+          h('div', {className: 'kind'}, h('button', {type: 'button', onclick: create(false)}, 'Créer une formation vide'),
+            h('p', {}, 'La session démarre sans aucun répertoire ni notebook. Vous ajoutez tout vous-même.'))))),
+    supported && autosave,
     h('p', {className: 'note'}, 'Vous êtes apprenant ? Ouvrez le lien envoyé par votre formateur.')))
 }
 
 async function openTeacher(id, exercises) {
   const raw = localStorage[PREFIX + id]
-  if (!raw) return message('Formation introuvable', 'Elle n’existe pas dans ce navigateur. Reprenez-la depuis l’accueil avec sa clé sauvegardée.')
+  if (!raw) return message('Formation introuvable', 'Elle n’est pas dans ce navigateur. Si vous aviez activé la sauvegarde automatique, rouvrez-la depuis l’accueil.')
   if (!(await onlyTab(PREFIX + id))) return message('Déjà ouverte', 'Cette formation est ouverte dans un autre onglet.')
-  return startTeacher(app, JSON.parse(raw), exercises)
+  await ready
+  const session = JSON.parse(raw)
+  if (backup.enabled && (await lostNotebooks(session)).length) {
+    // Le navigateur a perdu des contenus : les reprendre avant que la sauvegarde ne soit remplacée par du vide.
+    if (!backup.granted) await new Promise(resolve => {
+      message(session.title, 'Ce navigateur a perdu une partie de cette formation. Belay peut la reprendre dans votre sauvegarde.')
+      app.firstChild.append(h('button', {className: 'primary', onclick: async () => (await authorize()) && resolve()}, 'Reprendre la sauvegarde'))
+    })
+    await repair(session)
+  }
+  return startTeacher(app, session, exercises)
 }
 
 function message(title, text) {

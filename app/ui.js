@@ -132,6 +132,20 @@ export const drawCreated = (tree, blobs) => tree.local.length > 0 && h('div', {c
   tree.local.map(f => h('button', {className: 'item', title: 'Télécharger ' + f.path, onclick: async () => download(f.path.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')},
     h('span', {className: 'label'}, f.path.replace('/formation/', '')), h('small', {}, sizeText(f.size)))))
 
+const svg = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+const ICONS = {
+  download: svg('<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/>'),
+  keyboard: svg('<rect x="2.500" y="6" width="19" height="12.500" rx="2"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M6.500 14.500h.01M17.500 14.500h.01M10 14.500h4"/>', 20),
+  runAll: svg('<path d="M5 6v12l7.500-6zM13 6v12l7.500-6z"/>', 15),
+  stop: svg('<rect x="6.500" y="6.500" width="11" height="11" rx="1.500"/>', 15),
+  restart: svg('<path d="M19 12a7 7 0 1 1-2.200-5.100M19 4v4.500h-4.500"/>', 15)
+}
+export const icon = name => h('span', {className: 'icon', innerHTML: ICONS[name]})
+/** Bouton réduit à une icône, avec son nom en infobulle. */
+export const iconButton = (name, label, onclick, className = '') =>
+  h('button', {className: ('icon-button ' + className).trim(), title: label, ariaLabel: label, onclick}, icon(name))
+export const shortcutsButton = () => iconButton('keyboard', 'Raccourcis clavier (H)', showShortcuts)
+
 const PANEL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M9.500 5v14"/></svg>'
 
 /** Bouton (et Ctrl+B) qui replie la barre latérale ; le choix est gardé d'une visite à l'autre. */
