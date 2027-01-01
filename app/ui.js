@@ -322,6 +322,10 @@ export function sidebarResizer(sidebar) {
 }
 
 /** Bouton (et Ctrl+B) qui replie la barre latérale ; le choix est gardé d'une visite à l'autre. */
+/** Barre de titre en trois parties ; celle du milieu est centrée dans la page. */
+export const topBar = (className, start, middle, end) => h('header', {className: ('top ' + className).trim()},
+  h('div', {className: 'top-start'}, start), h('div', {className: 'top-middle'}, middle), h('div', {className: 'top-end'}, end))
+
 export function sidebarToggle() {
   const button = h('button', {className: 'toggle', innerHTML: PANEL, onclick: () => apply(!closed)})
   let closed = localStorage['belay:sidebar'] === 'closed'

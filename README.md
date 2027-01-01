@@ -41,7 +41,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 
 - Ce dépôt et le site publié ne contiennent que l'application. `.gitignore` exclut les `.ipynb`.
 - Le lien d'invitation seul ne donne rien. Tant que le formateur n'a pas cliqué sur « Accepter », l'apprenant ne voit qu'une page d'attente : ni nom de formation, ni liste, ni fichier, et rien n'est téléchargé. Le verrou est dans `app/link.js`, à chaque envoi.
-- Un apprenant retiré ne reçoit plus rien et sa page se ferme, tout de suite ou à sa prochaine connexion. Rien n'est effacé dans son navigateur : en rechargeant la page, il envoie une nouvelle demande et, s'il est accepté, retrouve tout dans le même état.
+- Un apprenant retiré ne reçoit plus rien et sa page se ferme, tout de suite ou à sa prochaine connexion. Rien n'est effacé dans son navigateur : par la pastille rouge « Redemander l'accès », ou en rechargeant la page, il envoie une nouvelle demande et, s'il est accepté, retrouve tout dans le même état.
 - Un apprenant déjà accepté retrouve la formation sans nouvelle demande, depuis le même navigateur.
 - Un notebook ne part que vers les apprenants acceptés par le formateur, et seulement s'il est montré en direct ou distribué.
 - Le lien d'invitation contient l'identité publique du formateur : un apprenant ignore tout autre pair.

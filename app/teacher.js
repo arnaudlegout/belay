@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, askName, choose, pickFiles, editInPlace, iconButton, HIDDEN} from './ui.js'
+import {drawCreated, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, askName, choose, pickFiles, editInPlace, iconButton, topBar, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -1026,15 +1026,12 @@ export async function startTeacher(app, session, setup) {
   await Promise.all(session.notebooks.map(n => openOwn(n)))
   // Le compte des évaluations remplies tient aussi compte des absents.
   await Promise.all(Object.entries(session.learners).map(([uid, l]) => theirs(l) && openRemote(uid, theirs(l).id)))
-  document.title = session.title + ' · Belay'
+  document.title = `Formateur · ${session.title} · Belay`
   app.replaceChildren(h('div', {className: 'layout'},
-    h('header', {className: 'top'},
-      toggle, h('a', {href: '#', className: 'brand'}, logo(), 'Belay'),
-      h('h1', {}, session.title),
-      h('span', {className: 'role'}, 'Formateur'),
-      evaluationTools, addEvaluation,
-      backupBox(),
-      h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')),
+    topBar('teacher',
+      [toggle, h('a', {href: '#', className: 'brand'}, logo(), 'Belay'), h('h1', {title: session.title}, session.title), h('span', {className: 'role'}, 'Formateur')],
+      [evaluationTools, addEvaluation],
+      [backupBox(), h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')]),
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, sidebarResizer(sidebar), workspace.el))
   const first = ordered()[0]
   follow({session, blobs, hashes})

@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest, textOf, toIpynb} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {askName as askTitle, choose, drawCreated, icon, iconButton, lock, logo, sidebarToggle, sidebarResizer, sideTabs} from './ui.js'
+import {askName as askTitle, choose, drawCreated, icon, iconButton, lock, logo, sidebarToggle, sidebarResizer, sideTabs, topBar} from './ui.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 
@@ -45,6 +45,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   const live = new Map() // notebooks du prof : une copie en lecture seule, gardée après la formation
   let following = new Set() // ceux qu'il montre en ce moment
   let connected = false, welcomed = false, refused = false, removed = false, blocked = false
+  let returning = false // retiré depuis l'ouverture de la page : il peut redemander l'accès d'un clic
   let hand = null // demande d'aide en cours : {nb} pour un de ses notebooks, {live} pour un notebook du formateur
   let focused = null, catalog = new Map(), environment = ''
 
@@ -89,7 +90,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     onJoin() {
       connected = true
       blocked = false
-      link.sendControl({t: 'hello', name: me.name, admitted: me.admitted}, teacher)
+      if (!refused) hello() // refusé ou retiré : il ne redemande que par un geste de sa part
       draw()
     },
     onLeave() {
@@ -106,6 +107,12 @@ export async function startLearner(app, {id, secret, teacher}) {
     }
   })
   const {userId} = await link.room.getSelf()
+  const hello = () => link.sendControl({t: 'hello', name: me.name, admitted: me.admitted}, teacher)
+  function askAgain() {
+    removed = refused = false
+    if (connected) hello()
+    draw()
+  }
   const toTeacher = m => connected && welcomed && link.sendControl(m, teacher)
   const sendList = () => toTeacher({t: 'notebooks', list: me.notebooks.filter(n => !n.archived).map(({id, source, title}) => ({id, source, title, text: own.has(id) && isText(own.get(id).doc)}))})
   const evaluation = () => me.notebooks.find(n => n.evaluation && !n.archived) // ouverte par son bouton, absente de la barre de gauche
@@ -221,11 +228,11 @@ export async function startLearner(app, {id, secret, teacher}) {
 
   /** Le formateur l'a retiré : la page se ferme, mais rien n'est effacé. Accepté à nouveau, il retrouve tout dans le même état. */
   function leave() {
-    removed = true
+    removed = returning = true
     welcomed = me.admitted = false
     hand = expected = null
     save()
-    app.replaceChildren(waiting)
+    app.replaceChildren(closedBar, waiting)
     workspace.empty()
     for (const nb of own.values()) nb.kernel.stop()
   }
@@ -401,14 +408,20 @@ export async function startLearner(app, {id, secret, teacher}) {
   }
 
   const waiting = h('main', {className: 'home', role: 'status'})
+  const brand = () => h('span', {className: 'brand'}, logo(), 'Belay')
+  const access = h('div', {className: 'access'})
+  const closedBar = topBar('', [brand()], [access], []) // après un retrait : ni nom de formation, ni contenu
   function drawWaiting() {
     document.title = 'Belay'
-    const [title, text] = removed ? ['Accès retiré', 'Le formateur vous a retiré de cette formation. Votre travail est conservé dans ce navigateur. Pour demander à revenir, rechargez cette page.']
+    const [title, text] = removed ? ['Accès retiré', 'Le formateur vous a retiré de cette formation. Votre travail est conservé dans ce navigateur. Pour revenir, cliquez sur « Redemander l’accès », en haut de cette page.']
       : refused ? ['Demande refusée', 'Le formateur n’a pas accepté votre demande. Si c’est une erreur, prévenez-le, puis rechargez cette page.']
       : connected ? ['En attente d’acceptation', 'Votre demande est arrivée. La formation s’ouvrira ici dès que le formateur vous aura accepté.']
       : blocked ? ['Connexion impossible pour l’instant', 'Belay réessaie tout seul. Gardez cette page ouverte.']
       : ['En attente du formateur', 'Votre demande lui parviendra dès qu’il sera connecté. Gardez cette page ouverte.']
     waiting.replaceChildren(h('h1', {}, title), h('p', {className: 'lead'}, text), h('p', {className: 'hint'}, `Vous vous présentez sous le nom de ${me.name}.`))
+    if (returning) access.replaceChildren(h('span', {className: 'me'}, me.name), refused
+      ? h('button', {className: 'ask-again', title: 'Envoie une nouvelle demande à votre formateur', onclick: askAgain}, removed ? 'Accès retiré' : 'Accès refusé', h('strong', {}, 'Redemander l’accès'))
+      : h('span', {className: 'connection'}, connected ? 'En attente de l’accord du formateur' : 'Formateur non connecté'))
   }
 
   function draw() {
@@ -419,11 +432,12 @@ export async function startLearner(app, {id, secret, teacher}) {
     nameTag.textContent = me.name
     document.title = `${me.name} · ${me.title} · Belay`
     state.dataset.on = String(welcomed)
+    state.title = welcomed ? '' : 'Votre travail est enregistré dans ce navigateur.'
     state.textContent = welcomed ? 'Relié au formateur'
       : refused ? 'Le formateur a refusé l’accès'
       : connected ? 'En attente de l’accord du formateur'
-      : blocked ? 'Connexion au formateur impossible pour l’instant, nouvel essai en cours'
-      : 'Formateur non connecté, travail enregistré ici'
+      : blocked ? 'Connexion impossible, nouvel essai'
+      : 'Formateur non connecté'
     help.replaceChildren(...(hand ? [icon('hand'), 'Annuler la demande d’aide'] : ['Demander de l’aide au formateur']))
     help.dataset.on = String(Boolean(hand))
     const [kind, nb] = (workspace.key ?? '').split('/'), shown = (kind === 'live' ? me.live : me.notebooks).find(n => n.id === nb)
@@ -461,11 +475,12 @@ export async function startLearner(app, {id, secret, teacher}) {
   for (const n of me.notebooks) await openOwn(n)
   for (const n of me.live) await openLive(n)
   const page = h('div', {className: 'layout'},
-    h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, logo(), 'Belay'), heading, nameTag, state, evaluate, help),
+    topBar('', [sidebarToggle(), brand(), heading], [nameTag, state], [evaluate, help]),
     sidebar, sidebarResizer(sidebar), workspace.el)
 
   /** Ouvre l'espace de l'apprenant, une fois accepté. */
   function enter() {
+    returning = false
     app.replaceChildren(page)
     const first = me.notebooks.find(n => !n.archived && !n.evaluation)
     if (first) show('own', first.id)
