@@ -1,7 +1,7 @@
 // Noyau Python : Pyodide + IPython dans un Web Worker, un worker par notebook.
 import {PYODIDE, PRELOAD, WHEELS} from './config.js'
 
-let pyodide, run, ask, prepare, received, changes, interrupts, answers, current = null
+let pyodide, run, runScript, ask, prepare, received, changes, interrupts, answers, home, current = null
 
 self.belayEmit = (kind, json) => postMessage({kind, cell: current, ...JSON.parse(json)})
 
@@ -34,8 +34,9 @@ async function boot({interruptBuffer, inputBuffer, cwd}) {
   postMessage({kind: 'loading', message: 'Installation des librairies…'})
   await pyodide.loadPackage([...PRELOAD, ...Object.values(WHEELS)], {messageCallback() {}})
   for (const name of ['kernel.py', 'complete.py']) await pyodide.runPythonAsync(await (await fetch(new URL('./' + name, import.meta.url))).text(), {filename: name})
-  pyodide.globals.get('_enter')(cwd)
+  pyodide.globals.get('_enter')(home = cwd)
   run = pyodide.globals.get('_run')
+  runScript = pyodide.globals.get('_run_script')
   ask = pyodide.globals.get('_question')
   prepare = pyodide.globals.get('_prepare')
   received = pyodide.globals.get('_received')
@@ -43,8 +44,8 @@ async function boot({interruptBuffer, inputBuffer, cwd}) {
   postMessage({kind: 'ready'})
 }
 
-async function loadImports(code) {
-  const proxy = prepare(code)
+async function loadImports(code, script) {
+  const proxy = prepare(code, script ?? '')
   const names = proxy.toJs()
   proxy.destroy?.()
   if (!names.length) return
@@ -54,12 +55,13 @@ async function loadImports(code) {
   })
 }
 
-function receive(files) {
+function receive({files, removed}) {
+  for (const path of removed) if (pyodide.FS.analyzePath(path).exists) pyodide.FS.unlink(path)
   for (const {path, bytes} of files) {
     pyodide.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')))
     pyodide.FS.writeFile(path, new Uint8Array(bytes))
   }
-  received(files.filter(f => f.notebook).map(f => f.path))
+  received(JSON.stringify([files.filter(f => f.notebook).map(f => f.path), [...files.map(f => f.path), ...removed]]))
 }
 
 /** Remet à la page les fichiers que la cellule a créés, modifiés ou supprimés. */
@@ -85,11 +87,12 @@ onmessage = ({data}) => {
   chain = chain.then(async () => {
     try {
       if (data.kind === 'boot') return await boot(data)
-      if (data.kind === 'files') return receive(data.files)
+      if (data.kind === 'files') return receive(data)
       if (data.kind === 'ask') return answer(data)
       current = data.cell
+      if (data.cwd !== home) pyodide.globals.get('_enter')(home = data.cwd) // répertoire renommé, ou notebook déplacé
       try {
-        await loadImports(data.code)
+        await loadImports(data.code, data.script)
       } catch (e) {
         postMessage({kind: 'stream', cell: current, name: 'stderr', text: `Chargement des librairies : ${e.message}\n`})
       }
@@ -98,7 +101,7 @@ onmessage = ({data}) => {
         // Actif seulement pendant le code de l'utilisateur : un arrêt demandé pendant la préparation
         // reste dans le tampon et s'applique ici, au lieu de se perdre dans nos propres fonctions.
         if (interrupts) pyodide.setInterruptBuffer(interrupts)
-        count = await run(data.code)
+        count = await (data.script ? runScript(data.code, data.script) : run(data.code))
       } finally {
         pyodide.setInterruptBuffer(undefined)
       }

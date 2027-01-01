@@ -201,13 +201,75 @@ export class NotebookView {
   }
 }
 
-/** Fichier texte simple, partagé et enregistré au fil de la frappe. */
+/** Un clic dans la marge des numéros place le curseur sur cette ligne, sauf sur les flèches de repli. */
+const clickableMargin = (el, editorOf) => el.addEventListener('mousedown', e => {
+  const editor = editorOf()
+  if (!editor || editor.state.readOnly || e.button || !e.target.closest('.cm-gutters') || e.target.closest('.cm-foldGutter span')) return
+  e.preventDefault()
+  editor.dispatch({selection: {anchor: editor.lineBlockAtHeight(e.clientY - editor.documentTop).from}})
+  editor.focus()
+})
+
+/** Fichier Python : un seul éditeur, et la sortie de la dernière exécution en dessous. */
+export class ScriptView {
+  constructor(doc, {awareness, readOnly = false, controls, onFocus}) {
+    Object.assign(this, {awareness, readOnly, controls, script: true})
+    this.cells = cellsOf(doc)
+    this.cell = this.cells.get(0)
+    this.view = new CellView(this.cell, this)
+    this.el = h('div', {className: 'script file-view'}, this.view.el)
+    this.el.addEventListener('focusin', () => (this.view.el.classList.add('selected'), onFocus?.(this.cell.get('id'))))
+    this.el.addEventListener('keydown', e => this.onCommand(e))
+    clickableMargin(this.el, () => this.view.editor)
+    this.onEvents = () => this.view.update()
+    this.cells.observeDeep(this.onEvents)
+  }
+
+  codeBefore = () => []
+
+  /** Échap sort de l'éditeur ; F, Entrée et Ctrl+Entrée agissent alors comme dans un notebook. */
+  select() {
+    this.view.el.focus({preventScroll: true})
+  }
+
+  onCommand(e) {
+    if (e.target !== this.view.el || e.altKey || this.readOnly) return
+    const accelerator = e.ctrlKey || e.metaKey
+    const action = e.key === 'Enter' ? () => (accelerator || e.shiftKey ? this.runAll() : this.view.focus())
+      : e.key.toLowerCase() === 'f' && !accelerator ? () => this.format() : null
+    if (!action) return
+    e.preventDefault()
+    action()
+  }
+
+  format() {
+    formatter.load().then(() => this.view.format())
+  }
+
+  runCell() {
+    if (this.readOnly) return
+    this.ranHere = this.cell
+    this.controls.run(this.cell.get('id'))
+  }
+
+  runAll = () => this.runCell()
+
+  destroy() {
+    this.cells.unobserveDeep(this.onEvents)
+    this.view.destroy()
+    this.el.remove()
+  }
+}
+
+/** Fichier texte simple, partagé et enregistré au fil de la frappe. Même apparence que les cellules de code et les fichiers Python. */
 export class TextView {
   constructor(doc, {awareness, readOnly = false, onFocus}) {
     const text = textOf(doc)
-    this.el = h('div', {className: 'text-file'})
+    const main = h('div', {className: 'editor'}), cell = h('section', {className: 'cell'}, main)
+    cell.dataset.type = 'text'
+    this.el = h('div', {className: 'text-file file-view'}, cell)
     this.editor = new EditorView({
-      parent: this.el,
+      parent: main,
       state: EditorState.create({
         doc: text.toString(),
         extensions: [
@@ -218,7 +280,8 @@ export class TextView {
         ]
       })
     })
-    this.el.addEventListener('focusin', () => onFocus?.(null))
+    this.el.addEventListener('focusin', () => (cell.classList.add('selected'), onFocus?.(null)))
+    clickableMargin(this.el, () => this.editor)
   }
 
   destroy() {
@@ -232,7 +295,7 @@ class CellView {
     this.cell = cell
     this.nb = notebook
     this.rendered = []
-    const ro = notebook.readOnly
+    const ro = notebook.readOnly, {script} = notebook // un fichier Python a ses boutons en haut de la page
     this.count = h('span', {className: 'count'})
     this.runButton = h('button', {className: 'run', title: 'Exécuter (Maj+Entrée)', ariaLabel: 'Exécuter la cellule', onclick: () => notebook.runCell(cell, false)}, icon('play'))
     this.typeButton = h('button', {onclick: () => notebook.setType(cell, cell.get('type') === 'code' ? 'markdown' : 'code')})
@@ -240,9 +303,9 @@ class CellView {
     this.outputs = h('div', {className: 'outputs', tabIndex: -1})
     this.prompt = h('div', {className: 'prompt', hidden: true})
     this.el = h('section', {className: 'cell'},
-      h('div', {className: 'gutter'}, !ro && this.runButton, this.count),
+      !script && h('div', {className: 'gutter'}, !ro && this.runButton, this.count),
       h('div', {className: 'body'}, this.main, this.outputs, this.prompt),
-      !ro && h('div', {className: 'cell-tools'},
+      !ro && !script && h('div', {className: 'cell-tools'},
         this.typeButton,
         h('button', {className: 'format', textContent: 'Mettre en forme', title: 'Remettre le code au propre (F en mode commande)', onclick: () => notebook.format(cell)}),
         h('button', {textContent: '+ Cellule', title: 'Ajouter une cellule dessous', onclick: () => notebook.insertAfter(cell)}),
@@ -329,13 +392,15 @@ class CellView {
           Prec.highest(keymap.of([
             {key: 'Shift-Enter', run: run(true)},
             {key: 'Mod-Enter', run: run(false)},
-            {key: 'Alt-Enter', run: () => (this.nb.runCell(this.cell), this.nb.insertAfter(this.cell), true)},
-            {key: 'Ctrl-Shift--', run: v => (this.nb.split(this.cell, v.state.selection.main.head), true)},
+            ...(this.nb.script ? [] : [
+              {key: 'Alt-Enter', run: () => (this.nb.runCell(this.cell), this.nb.insertAfter(this.cell), true)},
+              {key: 'Ctrl-Shift--', run: v => (this.nb.split(this.cell, v.state.selection.main.head), true)}
+            ]),
             // Échap ferme d'abord la liste de complétion, puis passe en mode commande.
             {key: 'Escape', run: v => completionStatus(v.state) === 'active' ? false : (this.nb.select(this.cell), true)},
             ...yUndoManagerKeymap
           ])),
-          this.type === 'code' && !ro ? codeAssistant({before: () => this.nb.codeBefore(this.cell), ask: q => this.nb.controls.ask(q)}) : [],
+          this.type === 'code' && !ro ? codeAssistant({before: () => this.nb.codeBefore(this.cell), ask: q => this.nb.controls.ask(q), files: () => this.nb.controls.files?.()}) : [],
           basicSetup,
           keymap.of([indentWithTab]),
           indentUnit.of('    '),

@@ -34,7 +34,7 @@ with site() as (browser, url):
 
     # Plusieurs fichiers dans un répertoire créé à la main, puis déplacement
     prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Nouveau répertoire…").click()
-    prof.locator("dialog input").fill("Projet"); prof.get_by_role("button", name="Créer").click()
+    prof.locator("dialog input").first.fill("Projet"); prof.get_by_role("button", name="Créer").click()
     with prof.expect_file_chooser() as fc: act(prof, "Projet", "Importer des fichiers ici…")
     fc.value.set_files([{"name": f"P{i}.ipynb", "mimeType": "application/json", "buffer": notebook(("code", f"p = {i}"))} for i in (1, 2)])
     expect(folder("Projet").locator(".own")).to_have_count(3)

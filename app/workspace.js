@@ -1,7 +1,7 @@
 // Zone principale commune aux deux rôles : barre d'outils et notebook sélectionné.
 import {h, download} from './dom.js'
-import {NotebookView, TextView} from './view.js'
-import {isText, textOf, toIpynb} from './notebook.js'
+import {NotebookView, ScriptView, TextView} from './view.js'
+import {extensionOf, fileName, isPlain, isScript, isText, textOf, toIpynb} from './notebook.js'
 import {icon, iconButton, lock, shortcutsButton, showShortcuts} from './ui.js'
 
 const STATUS = {off: 'Python arrêté', loading: 'Démarrage de Python…', idle: 'Python prêt', busy: 'Calcul en cours'}
@@ -36,30 +36,32 @@ export class Workspace {
     this.key = null
   }
 
-  /** @param nb {key, title, context, doc, awareness, readOnly, controls: {run, interrupt, restart}, status} */
+  /** @param nb {key, title, context, doc, awareness, readOnly, controls: {run, interrupt, restart, answer, ask, files}, status} */
   open(nb) {
     if (this.key === nb.key) return
     this.close()
     this.key = nb.key
-    const text = isText(nb.doc)
-    this.view = new (text ? TextView : NotebookView)(nb.doc, {awareness: nb.awareness, readOnly: nb.readOnly, controls: nb.controls, onFocus: nb.onFocus, onHelp: showShortcuts})
+    const text = isText(nb.doc), script = isScript(nb.doc), plain = isPlain(nb.doc)
+    this.view = new (text ? TextView : script ? ScriptView : NotebookView)(nb.doc, {awareness: nb.awareness, readOnly: nb.readOnly, controls: nb.controls, onFocus: nb.onFocus, onHelp: showShortcuts})
     this.statusEl = h('span', {className: 'kernel', role: 'status'})
     const c = !text && nb.controls
     this.fill(
       h('header', {className: 'nb-head'},
         h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock(),
-          nb.exportable && iconButton('download', `Télécharger (${text ? '.txt' : '.ipynb'})`, () => text ? download(nb.title, textOf(nb.doc).toString(), 'text/plain') : download(nb.title + '.ipynb', JSON.stringify(toIpynb(nb.doc), null, 1))),
-          !text && shortcutsButton()), h('p', {className: 'context'})),
+          nb.exportable && iconButton('download', `Télécharger (${extensionOf(nb.doc, nb.title) || 'texte'})`, () => plain ? download(text ? nb.title : fileName(nb.title, nb.doc), textOf(nb.doc).toString(), 'text/plain') : download(nb.title + '.ipynb', JSON.stringify(toIpynb(nb.doc), null, 1))),
+          !plain && shortcutsButton()), h('p', {className: 'context'})),
         // L'état a sa propre ligne, toujours présente : son texte change sans rien déplacer.
-        c && h('div', {className: 'nb-side'},
+        c && h('div', {className: 'nb-side'}, h('div', {className: 'nb-tools'},
+          script && !nb.readOnly && h('button', {onclick: () => this.view.format(), title: 'Remettre le code au propre (Échap, puis F)'}, 'Mettre en forme'),
           h('div', {className: 'kernel-tools', role: 'group', ariaLabel: 'Python'},
-            h('button', {onclick: () => this.view.runAll()}, icon('runAll'), 'Tout exécuter'),
+            script ? h('button', {onclick: () => this.view.runAll(), title: 'Exécuter tout le fichier, avec des variables neuves (Ctrl+Entrée)'}, icon('play'), 'Exécuter')
+              : h('button', {onclick: () => this.view.runAll()}, icon('runAll'), 'Tout exécuter'),
             h('button', {onclick: c.interrupt}, icon('stop'), 'Arrêter le calcul'),
-            h('button', {onclick: () => confirm('Redémarrer Python ? Les variables seront perdues, pas le code.') && c.restart()}, icon('restart'), 'Redémarrer Python')),
+            h('button', {onclick: () => confirm('Redémarrer Python ? Les variables seront perdues, pas le code.') && c.restart()}, icon('restart'), 'Redémarrer Python'))),
           this.statusEl),
         text && !nb.readOnly && h('span', {className: 'kernel'}, 'Enregistré automatiquement')),
       this.view.el)
-    this.text = text
+    this.plain = plain
     this.setContext(nb.key, nb.context)
     this.el.scrollTop = 0
     if (nb.status && !text) this.setStatus(nb.key, nb.status)
@@ -72,7 +74,7 @@ export class Workspace {
   /** Dit sous le titre qui voit ce notebook et qui peut le modifier. */
   setContext(key, context) {
     if (key !== this.key) return
-    this.el.querySelector('.context').textContent = this.text ? context.replace(/notebook/i, m => (m[0] === 'N' ? 'Fichier' : 'fichier')) : context
+    this.el.querySelector('.context').textContent = this.plain ? context.replace(/notebook/i, m => (m[0] === 'N' ? 'Fichier' : 'fichier')) : context
   }
 
   setStatus(key, {status, detail}) {

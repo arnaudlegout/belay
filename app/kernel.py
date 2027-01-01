@@ -1,5 +1,5 @@
 # Noyau de Belay : IPython relié à la page, commandes de fichiers usuelles.
-import base64, glob, io, json, os, shlex, shutil, signal, sys, time
+import base64, glob, importlib, io, json, linecache, os, re, shlex, shutil, signal, sys, time
 os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline"
 
 from traitlets.config import Config
@@ -217,9 +217,23 @@ def _enter(cwd):
     if "" not in sys.path:
         sys.path.insert(0, "")
 
-def _received(notebooks):
+# Deux versions d'un fichier écrites dans la même seconde se confondraient dans __pycache__.
+sys.dont_write_bytecode = True
+
+def _forget_modules():
+    """Les fichiers .py de la formation seront relus au prochain import, au lieu de garder leur ancienne version."""
+    importlib.invalidate_caches()
+    for name, module in list(sys.modules.items()):
+        places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
+        if name != "__main__" and any(os.path.abspath(p).startswith(_ROOT + "/") for p in places if isinstance(p, str)):
+            del sys.modules[name]
+
+def _received(text):
     """Appelée après chaque dépôt de fichiers par la page : ils ne comptent pas comme des créations."""
+    notebooks, paths = json.loads(text)
     _provided.update(notebooks)
+    if any(p.endswith(".py") for p in paths):
+        _forget_modules()
     _known.clear()
     _known.update(_scan())
 
@@ -227,6 +241,8 @@ def _changes():
     now = _scan()
     changed = [p for p, v in now.items() if _known.get(p) != v]
     removed = [p for p in _known if p not in now]
+    if any(p.endswith(".py") for p in changed + removed):
+        _forget_modules()
     _known.clear()
     _known.update(now)
     return json.dumps([changed, removed])
@@ -285,12 +301,64 @@ def _interrupted(number, frame):
     raise KeyboardInterrupt
 signal.signal(signal.SIGINT, _interrupted)
 
-def _prepare(code):
-    """Modules importés par la cellule (les magics IPython sont converties d'abord)."""
+def _source(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+def _prepare(code, script):
+    """Modules importés par la cellule (les magics IPython sont converties d'abord) ou le fichier, et par les fichiers .py de la formation qu'ils importent."""
+    found, seen = set(), set()
+    folder = os.path.dirname(script) or os.getcwd()
+    def visit(source):
+        if re.search(r"parquet|feather", source):
+            found.add("pyarrow")  # pandas en a besoin sans que le code l'importe
+        try:
+            names = find_imports(source)
+        except Exception:
+            return
+        for name in {n.partition(".")[0] for n in names} - found:
+            found.add(name)
+            for base in {folder, *(os.path.abspath(p) for p in sys.path)}:
+                if (base + "/").startswith(_ROOT + "/"):
+                    for path in [f"{base}/{name}.py", *glob.glob(f"{glob.escape(base)}/{name}/**/*.py", recursive=True)]:
+                        if path not in seen and os.path.isfile(path):
+                            seen.add(path)
+                            visit(_source(path))
     try:
-        return find_imports(_shell.transform_cell(code))
+        visit(code if script else _shell.transform_cell(code))
     except Exception:
-        return []
+        pass
+    return list(found)
+
+def _show(error):
+    """Affiche l'erreur à partir du fichier de l'utilisateur, sans la ligne d'ici qui l'a lancé."""
+    _shell.showtraceback((type(error), error, error.__traceback__.tb_next or error.__traceback__))
+
+_runs = 0
+async def _run_script(code, path):
+    """Exécute un fichier comme « python a.py » : variables neuves, modules de la formation relus, pas d'affichage de la dernière valeur."""
+    global _runs
+    _runs += 1
+    _forget_modules()
+    os.chdir(os.path.dirname(path))
+    _shell.reset(new_session=False)
+    _shell.user_ns.update(__name__="__main__", __file__=path)
+    sys.argv = [path]
+    linecache.cache[path] = (len(code), None, code.splitlines(True), path)  # pour montrer les lignes en cause
+    try:
+        exec(compile(code, path, "exec"), _shell.user_ns)
+    except SystemExit as e:
+        if e.code not in (None, 0):
+            print(e.code if isinstance(e.code, str) else f"sys.exit({e.code})", file=sys.stderr)
+    except SyntaxError as e:
+        # La faute peut aussi être dans un fichier importé.
+        _shell.showsyntaxerror(path) if e.filename == path else _show(e)
+    except BaseException as e:
+        _show(e)
+    finally:
+        _shell.events.trigger("post_execute")
+        _flush()
+    return _runs
 
 async def _run(code):
     transformed, failure = code, None

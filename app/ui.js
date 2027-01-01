@@ -1,24 +1,33 @@
 // Menus, dialogues et sélection de fichiers. Ils vivent hors de la barre latérale, qui est redessinée souvent.
 import {h, download} from './dom.js'
 import {sizeText} from './files.js'
+import {keepExtension, withExtension} from './notebook.js'
 
 /** Le nœud de corde de Belay ; le même dessin sert d'icône d'onglet dans index.html. */
 export const logo = () => h('span', {className: 'logo', ariaHidden: 'true', innerHTML: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#3550e0"/><g fill="none" stroke-width="3.400" stroke-linecap="round"><path d="M10 26c0-8 12-8 12-15a6 6 0 0 0-12 0" stroke="#fff"/><path d="M10 11c0 7 12 7 12 15" stroke="#3550e0" stroke-width="7"/><path d="M10 11c0 7 12 7 12 15" stroke="#ff9a6e"/></g></svg>'})
 
-/** Menu contextuel sous un bouton. items : [libellé, action] ; les valeurs fausses sont ignorées. */
 const LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
 export const lock = () => h('span', {className: 'lock', role: 'img', ariaLabel: 'Lecture seule', title: 'Lecture seule', innerHTML: LOCK})
 
+/**
+ * Menu contextuel sous un bouton. items : [libellé, action, danger, explication, {mark, tag}] ; les valeurs fausses sont ignorées.
+ * Un texte seul sert de titre, un texte vide de séparation. mark : pictogramme de MARKS ; tag : mot affiché à droite.
+ */
 export function menu(button, items) {
   const el = h('div', {className: 'menu', popover: 'auto', role: 'menu'},
-    items.filter(Boolean).map(([label, action, danger, hint]) =>
-      h('button', {role: 'menuitem', className: danger ? 'danger' : '', ariaLabel: label, ariaDescription: hint, onclick: () => (el.hidePopover(), action())}, label, hint && h('small', {}, hint))))
+    items.filter(i => i || i === '').map(item => {
+      if (item === '') return h('hr')
+      if (typeof item === 'string') return h('p', {role: 'presentation'}, item)
+      const [label, action, danger, hint, {mark, tag} = {}] = item
+      return h('button', {role: 'menuitem', className: [danger && 'danger', mark && 'marked'].filter(Boolean).join(' '), ariaLabel: label, ariaDescription: hint, onclick: () => (el.hidePopover(), action())},
+        mark && h('span', {className: 'mark ' + mark, ariaHidden: 'true', innerHTML: MARKS[mark]}), mark ? h('span', {}, label) : label, tag && h('code', {}, tag), hint && h('small', {}, hint))
+    }))
   el.addEventListener('toggle', e => e.newState === 'closed' && el.remove())
   el.addEventListener('keydown', e => {
     const step = {ArrowDown: 1, ArrowUp: -1}[e.key]
     if (!step) return
     e.preventDefault()
-    const all = [...el.children]
+    const all = [...el.querySelectorAll('button')]
     all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus()
   })
   document.body.append(el)
@@ -26,7 +35,71 @@ export function menu(button, items) {
   const b = button.getBoundingClientRect(), m = el.getBoundingClientRect()
   el.style.left = Math.max(8, Math.min(b.left, innerWidth - m.width - 8)) + 'px'
   el.style.top = Math.max(8, b.bottom + m.height + 12 > innerHeight ? b.top - m.height - 4 : b.bottom + 4) + 'px'
-  el.firstChild?.focus()
+  el.querySelector('button')?.focus()
+}
+
+/** Contenu du menu « Ajouter », le même pour le formateur et l'apprenant. add : {create(genre), folder(), files(), directory()} ; here : depuis le menu d'un répertoire. */
+export function addItems(add, here = false) {
+  const end = here ? ' ici…' : '…'
+  const item = (label, action, mark, tag) => [label + end, action, false, null, {mark, tag}]
+  return [
+    'Créer',
+    item('Nouveau notebook', () => add.create('notebook'), 'notebook', '.ipynb'),
+    item('Nouveau fichier Python', () => add.create('script'), 'script', '.py'),
+    item('Nouveau fichier texte', () => add.create('text'), 'text', '.txt'),
+    item('Nouveau répertoire', add.folder, 'directory'),
+    'Importer',
+    item('Importer des fichiers', add.files, 'import-files'),
+    item('Importer un répertoire', add.directory, 'import-directory')
+  ]
+}
+export const addButton = (onclick, title) => h('button', {className: 'add', onclick, title}, 'Ajouter')
+
+const KINDS = {
+  notebook: {question: 'Nom du notebook', proposal: k => `Notebook ${k}`, extension: '.ipynb'},
+  script: {question: 'Nom du fichier Python', proposal: k => `script${k > 1 ? k : ''}.py`, extension: '.py', content: {text: '', script: true}},
+  text: {question: 'Nom du fichier texte', proposal: k => `notes${k > 1 ? k : ''}.txt`, extension: '.txt', content: {text: ''}}
+}
+/**
+ * Demande où ranger un fichier ou un répertoire, et son nom si `suggest` est donnée ; rend {name, place}, ou null si annulé.
+ * places : [{id, name}], name à null pour la racine ; s'il n'y en a qu'une, elle n'est pas demandée. suggest(place) : nom proposé, qui suit le répertoire coché tant qu'on n'a rien écrit.
+ */
+export function askWhere(title, submit, places, initial, suggest) {
+  let place = places.find(p => p.id === initial) ?? places[0]
+  const input = suggest && h('input', {value: suggest(place), required: true, maxLength: 120, pattern: '.*\\S.*', ariaLabel: title, autofocus: true})
+  let proposed = input?.value
+  const choose = p => () => {
+    place = p
+    if (input && input.value === proposed) input.value = proposed = suggest(p)
+  }
+  const answer = dialog(title, submit, [input, places.length > 1 && h('fieldset', {className: 'places'}, h('legend', {}, 'Répertoire'),
+    h('div', {className: 'checklist'}, places.map(p => h('label', {}, h('input', {type: 'radio', name: 'place', checked: p === place, onchange: choose(p)}),
+      p.name !== null && icon('folder'), h('span', {className: 'label', title: p.name}, p.name ?? 'Racine'), p.name === null && h('small', {}, 'hors des répertoires')))))], () => ({name: input?.value.trim(), place}))
+  input?.select()
+  document.querySelector('.places :checked')?.scrollIntoView({block: 'nearest'})
+  return answer
+}
+
+/** Demande le nom d'un nouveau document, unique dans son répertoire, et ce répertoire ; rend {title, content, place}, ou null si annulé. */
+export async function askNew(kind, tree, places, initial) {
+  const {question, proposal, extension, content} = KINDS[kind]
+  const file = name => (kind === 'text' ? keepExtension(name.replaceAll('/', '-'), extension) : withExtension(name.replaceAll('/', '-'), extension)) // « ventes.csv » est aussi un fichier texte
+  const asked = await askWhere(question, 'Créer', places, initial, ({name}) => {
+    let k = 1
+    while (tree.freeName(name, file(proposal(k))) !== file(proposal(k))) k++
+    return proposal(k)
+  })
+  if (!asked) return null
+  const free = tree.freeName(asked.place.name, file(asked.name))
+  return {title: kind === 'notebook' ? free.slice(0, -extension.length) : free, content, place: asked.place}
+}
+
+/** Choisit des fichiers, puis le répertoire où les ranger ; null si annulé. */
+export async function askFiles(places, initial) {
+  const files = await pickFiles()
+  if (!files.length) return null
+  const asked = places.length > 1 ? await askWhere(files.length > 1 ? `Importer ${files.length} fichiers` : `Importer « ${files[0].name} »`, 'Importer', places, initial) : {place: places[0]}
+  return asked && {files, place: asked.place}
 }
 
 function dialog(title, submit, content, read) {
@@ -34,7 +107,7 @@ function dialog(title, submit, content, read) {
     let result = null
     const el = h('dialog', {className: 'dialog', ariaLabel: title},
       h('form', {method: 'dialog', onsubmit: () => (result = read())},
-        h('h2', {}, title), content,
+        h('h2', {}, title), ...[content].flat(),
         h('div', {className: 'row dialog-actions'},
           h('button', {type: 'button', onclick: () => el.close()}, 'Annuler'),
           submit instanceof Node ? submit : h('button', {className: 'primary'}, submit))))
@@ -75,6 +148,24 @@ export function editInPlace(button, value, onDone, maxLength = 120) {
   button.replaceWith(row)
   input.focus()
   input.select()
+}
+
+/**
+ * Renommage dans la barre de gauche, par un double-clic ou F2 sur un élément qui porte data-rename.
+ * Rend (id, action, undo) => gestionnaire de clic : le premier clic agit et redessine la barre, on reconnaît donc le double-clic nous-mêmes.
+ */
+export function renameOnClick(sidebar, rename) {
+  let last = {}
+  sidebar.addEventListener('keydown', e => {
+    const id = e.key === 'F2' && e.target.closest('[data-rename]')?.dataset.rename
+    if (id) e.preventDefault(), rename(id)
+  })
+  return (id, action, undo) => e => {
+    const double = e.detail > 0 && last.id === id && e.timeStamp - last.time < 450
+    last = double ? {} : {id, time: e.timeStamp}
+    if (double) undo?.(), rename(id)
+    else action()
+  }
 }
 
 /** Liste à cocher. items : [{id, label, hint, checked, group, brings}], ceux d'un même group (répertoire) à la suite ; brings : id cochés en même temps que lui ; locked : coché et figé, pour information, absent du résultat ; empty : texte d'un répertoire sans rien à cocher ; needed : il faut cocher quelque chose ; rend l'ensemble des id cochés, ou null si annulé. */
@@ -194,13 +285,16 @@ export function showShortcuts() {
   el.showModal()
 }
 
-/** Fichiers écrits par Python, à récupérer d'un clic. */
-export const drawCreated = (tree, blobs) => tree.local.length > 0 && h('div', {className: 'folder'},
-  h('p', {className: 'hint'}, 'Fichiers créés par Python'),
-  tree.local.map(f => h('button', {className: 'item', title: 'Télécharger ' + f.path, onclick: async () => download(f.path.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')},
-    h('span', {className: 'label'}, f.path.replace('/formation/', '')), h('small', {}, sizeText(f.size)))))
-
 const svg = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+// Un dessin et une couleur par type de fichier. Ni vert, ni orange, ni rouge : ces couleurs ont un sens dans Belay.
+const MARKS = {
+  notebook: svg('<rect x="5" y="3.500" width="15" height="17" rx="2"/><path d="M9 3.500v17M3 8h3M3 12h3M3 16h3M12.500 8.500h4M12.500 12h4"/>', 18),
+  script: '<b>Py</b>',
+  text: svg('<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12h6M9 15.500h6"/>', 18),
+  directory: svg('<path d="M3.500 7.500a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 11v5M9.500 13.500h5"/>', 18),
+  'import-files': svg('<path d="M12 15.500V4M7.500 8.500 12 4l4.500 4.500M5 15v4.500h14V15"/>', 18),
+  'import-directory': svg('<path d="M3.500 7.500a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 16.500v-5M9.700 13.500l2.300-2.300 2.300 2.300"/>', 18)
+}
 const ICONS = {
   trash: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', 16),
   download: svg('<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/>'),
@@ -226,6 +320,20 @@ const PANEL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
  * Les onglets et les alertes sont gardés d'un affichage à l'autre : un clic n'est jamais perdu.
  * tabs : [[id, nom]].
  */
+/** Redessiner entre l'appui et le relâchement de la souris ferait perdre le clic. Rend une fonction : vrai s'il faut attendre, et draw sera alors rappelée. */
+export function whilePressed(sidebar, draw) {
+  let pressed = false, late = false
+  const release = () => {
+    if (!pressed) return
+    pressed = false
+    setTimeout(() => late && ((late = false), draw())) // après le clic
+  }
+  sidebar.addEventListener('pointerdown', () => (pressed = true))
+  for (const type of ['pointerup', 'pointercancel', 'dragend']) addEventListener(type, release, true)
+  addEventListener('blur', release) // la fenêtre, pas ses éléments
+  return () => pressed && (late = true)
+}
+
 export function sideTabs(sidebar, label, tabs, onSelect) {
   const parts = new Map(tabs.map(([id, name]) => {
     const marks = h('span', {className: 'marks'})

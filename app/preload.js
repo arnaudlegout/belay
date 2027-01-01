@@ -1,5 +1,5 @@
 // Remplit le cache du navigateur avec l'environnement Python : le service worker garde chaque fichier.
-import {PYODIDE, PRELOAD, WHEELS, PYRIGHT, STUBS, RUFF} from './config.js'
+import {PYODIDE, PRELOAD, ON_DEMAND, WHEELS, PYRIGHT, STUBS, RUFF} from './config.js'
 
 export async function preload(onProgress) {
   if (!navigator.serviceWorker?.controller) return
@@ -13,7 +13,7 @@ export async function preload(onProgress) {
     names.add(n)
     lock.packages[n].depends.forEach(visit)
   }
-  PRELOAD.forEach(visit)
+  ;[...PRELOAD, ...ON_DEMAND].forEach(visit)
   const urls = [
     new URL('./kernel-worker.js', import.meta.url).href, // sinon absent tant que rien n'a été exécuté
     ...['kernel.py', 'complete.py', 'analyzer-worker.js'].map(f => new URL('./' + f, import.meta.url).href),

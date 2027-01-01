@@ -64,7 +64,7 @@ const source = notebook => async context => {
   const s = situation(context)
   if (!s) return null
   const before = notebook.before()
-  const analysis = analyzer.complete({before, head: state.sliceDoc(0, pos), tail: state.sliceDoc(pos)})
+  const analysis = analyzer.complete({before, head: state.sliceDoc(0, pos), tail: state.sliceDoc(pos), files: notebook.files()})
   const live = s.importing ? null : within(notebook.ask({string: s.string, head: s.head, typed: s.typed, explicit}), LIVE_MS)
   const [found, facts] = await Promise.all([s.sure ? analysis : within(analysis, PATIENCE_MS), live])
   if (context.aborted) return null
@@ -151,7 +151,7 @@ const signatures = notebook => ViewPlugin.define(view => {
     const {state} = view
     const {head} = state.selection.main
     const pos = callAt(state)
-    const r = pos === null ? null : await analyzer.signature({before: notebook.before(), head: state.sliceDoc(0, head), tail: state.sliceDoc(head)})
+    const r = pos === null ? null : await analyzer.signature({before: notebook.before(), head: state.sliceDoc(0, head), tail: state.sliceDoc(head), files: notebook.files()})
     if (mine !== turn) return
     if (r?.signatures?.length) view.dispatch({effects: setSignature.of({pos, above: true, create: () => drawSignature(r)})})
     else if (shown()) view.dispatch({effects: setSignature.of(null)})
@@ -171,7 +171,7 @@ const signatures = notebook => ViewPlugin.define(view => {
   }
 })
 
-/** @param notebook {before() : code des cellules précédentes ; ask(question) : promet la réponse de Python, ou null} */
+/** @param notebook {before() : code des cellules précédentes ; ask(question) : promet la réponse de Python, ou null ; files() : promet les fichiers .py que le code peut importer} */
 export const codeAssistant = notebook => [
   Prec.highest(keymap.of([{key: 'Tab', run: tab}, {key: 'Enter', run: enter}])), // avant les touches de autocompletion()
   autocompletion({override: [source(notebook)]}),

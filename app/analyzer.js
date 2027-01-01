@@ -2,7 +2,7 @@
 import {PYODIDE, PYRIGHT, WHEELS, STUBS, TYPED} from './config.js'
 
 const PATIENCE_MS = 10_000 // sans réponse au-delà, on se passe de l'analyse
-const URI = 'file:///src/notebook.py'
+const URI = 'file:///src/__belay__.py'
 const ANALYSIS = {extraPaths: ['/libs'], typeCheckingMode: 'off', diagnosticMode: 'openFilesOnly', autoImportCompletions: false, autoSearchPaths: false, useLibraryCodeForTypes: true}
 let worker, ready, count = 0, version = 1, current = ''
 const waiting = new Map()
@@ -49,9 +49,31 @@ export function start() {
 /** Les commandes % et ! ne sont pas du Python : neutralisées, sans changer le nombre de lignes. */
 const clean = code => (/^%%(?!time|timeit|capture)/.test(code) ? '' : code.replace(/^(\s*)[%!].*$/gm, '$1pass').replace(/=[ \t]*[%!].*$/gm, '= None'))
 
-/** @param before cellules précédentes ; head et tail : cellule en cours, avant et après le curseur */
-async function at(method, {before, head, tail}, extra) {
+/** Fichiers .py de la formation connus de l'analyse : nom -> {text, version}. Seuls ceux qui changent sont renvoyés. */
+const modules = new Map()
+function share(files) {
+  const uri = name => 'file:///src/' + name.split('/').map(encodeURIComponent).join('/')
+  for (const name of [...modules.keys()]) if (!Object.hasOwn(files, name)) {
+    send('textDocument/didClose', {textDocument: {uri: uri(name)}})
+    send('pyright/deleteFile', {uri: uri(name)})
+    modules.delete(name)
+  }
+  for (const [name, text] of Object.entries(files)) {
+    const known = modules.get(name)
+    if (known?.text === text) continue
+    if (known) send('textDocument/didChange', {textDocument: {uri: uri(name), version: ++known.version}, contentChanges: [{text: (known.text = text)}]})
+    else {
+      modules.set(name, {text, version: 1})
+      send('pyright/createFile', {uri: uri(name)})
+      send('textDocument/didOpen', {textDocument: {uri: uri(name), languageId: 'python', version: 1, text}})
+    }
+  }
+}
+
+/** @param before cellules précédentes ; head et tail : cellule en cours, avant et après le curseur ; files : fichiers .py importables */
+async function at(method, {before, head, tail, files}, extra) {
   if (!(await start())) return null
+  share((await files) ?? {})
   const lines = head.split('\n')
   const earlier = before.map(c => clean(c) + '\n').join('')
   const here = lines.pop()

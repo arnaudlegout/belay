@@ -26,11 +26,11 @@ with site() as (browser, url):
     alice = new_page(browser, "Alice", problems); join(alice, prof)
     folder = lambda name: alice.locator(".folder", has=alice.locator(".folder-name .label", has_text=__import__("re").compile(f"^{name}$")))
     labels = lambda name: folder(name).locator(".folder-body .label")
-    new = alice.get_by_role("button", name="Nouveau notebook"); alice.locator(".item.file:enabled", has_text="v.bin").wait_for(timeout=20_000)
-    expect(new).to_have_count(1); expect(folder("EspaceFormation").get_by_role("button", name="Nouveau notebook")).to_have_count(1)
+    new = alice.get_by_role("button", name="Ajouter", exact=True); alice.locator(".item.file:enabled", has_text="v.bin").wait_for(timeout=20_000)
+    expect(new).to_have_count(1)
     def create(title=None):
-        new.click()
-        if title: alice.locator("dialog input").fill(title)
+        new.click(); alice.get_by_role("menuitem", name="Nouveau notebook…").click()
+        if title: alice.locator("dialog input").first.fill(title)
         alice.get_by_role("button", name="Créer", exact=True).click(); alice.locator("dialog").wait_for(state="detached")
     create(); expect(alice.locator(".nb-head h2")).to_have_text("Notebook 1"); create("mes essais"); create("Mes essais")
     expect(labels("EspaceFormation")).to_have_text(["mon_notebook", "Notebook 1", "mes essais", "Mes essais (2)"])
@@ -56,12 +56,12 @@ with site() as (browser, url):
 
     # Renommage par le formateur, exercice retiré après modification, puis tout en un clic
     act(prof, "EspaceFormation", "Renommer (F2)"); prof.locator(".rename").fill("Atelier"); prof.keyboard.press("Enter")
-    expect(labels("Atelier")).to_have_count(4, timeout=8_000); expect(folder("EspaceFormation")).to_have_count(0)
+    expect(labels("Atelier")).to_have_count(5, timeout=8_000); expect(folder("EspaceFormation")).to_have_count(0)
     alice.locator(".item", has_text="Exo 1").click(); cell(alice, 0).locator(".cm-content").click(); alice.keyboard.type("# à moi "); act(prof, "Exo 1", "Retirer chez les apprenants")
     alice.locator(".item", has_text="Exo 1 (retiré)").wait_for(timeout=10_000)
     _, z = fetch(alice, MINE); names = z.namelist()
     assert "Atelier/Notebook 1.ipynb" in names and "Exos/avancé/Exo 9.ipynb" in names and "# à moi" in z.read("Archives/Exo 1 (retiré).ipynb").decode() and not any("eval" in n for n in names)
-    alice.reload(); expect(labels("Atelier")).to_have_count(4, timeout=15_000)
+    alice.reload(); expect(labels("Atelier")).to_have_count(5, timeout=15_000)
     expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=60_000)
     act(prof, "Atelier", "Supprimer…"); expect(folder("Atelier")).to_have_count(0, timeout=8_000)
     for t in ("Notebook 1", "mes essais", "Mes essais (2)"): expect(alice.locator(".item .label").get_by_text(t, exact=True)).to_have_count(1)
@@ -75,6 +75,6 @@ with site() as (browser, url):
 
     # Formation vide : pas d'EspaceFormation, la création reste possible
     other = new_page(browser, "prof 2", problems); create_session(other, url, "Vide"); bob = new_page(browser, "Bob", problems); join(bob, other)
-    bob.get_by_role("button", name="Nouveau notebook").click(); bob.get_by_role("button", name="Créer", exact=True).click(); expect(bob.locator(".nb-head h2")).to_have_text("Notebook 1")
-    expect(bob.get_by_role("button", name="Nouveau notebook")).to_have_count(1); step("formation vide OK")
+    bob.get_by_role("button", name="Ajouter", exact=True).click(); bob.get_by_role("menuitem", name="Nouveau notebook…").click(); bob.get_by_role("button", name="Créer", exact=True).click(); expect(bob.locator(".nb-head h2")).to_have_text("Notebook 1")
+    step("formation vide OK")
     print("erreurs JS :", problems); raise SystemExit(bool(problems))

@@ -1,14 +1,14 @@
 // Pilote d'un noyau : file d'attente de cellules, écriture des sorties dans le document Yjs.
-import {cellById, cellsOf} from './notebook.js'
+import {cellById, cellsOf, isScript} from './notebook.js'
 
 const FLUSH_MS = 120
 const MAX_INPUT = 65536 // octets d'une réponse à input()
 const MAX_STREAM = 200_000 // caractères conservés par sortie texte
 
 export class Kernel {
-  /** @param tree FileTree ; cwd() : répertoire de départ de Python */
-  constructor(doc, onStatus, {tree, cwd}) {
-    Object.assign(this, {tree, cwd})
+  /** @param tree FileTree ; cwd() : répertoire de départ de Python ; path() : chemin du document */
+  constructor(doc, onStatus, {tree, cwd, path}) {
+    Object.assign(this, {tree, cwd, path})
     this.doc = doc
     this.onStatus = onStatus
     this.status = 'off'
@@ -66,10 +66,10 @@ export class Kernel {
     this.setStatus('busy')
     const {worker, synced} = this
     const code = cell.get('source').toString()
-    const files = await this.tree.changes(synced).catch(e => (console.warn('fichiers', e), []))
+    const {files, removed} = await this.tree.changes(synced).catch(e => (console.warn('fichiers', e), {files: [], removed: []}))
     if (this.worker !== worker || this.running !== r) return // redémarré entre-temps
-    if (files.length) worker.postMessage({kind: 'files', files})
-    worker.postMessage({kind: 'run', cell: id, code})
+    if (files.length + removed.length) worker.postMessage({kind: 'files', files, removed})
+    worker.postMessage({kind: 'run', cell: id, code, script: isScript(this.doc) ? this.path() : null, cwd: this.cwd()})
   }
 
   onMessage(m) {
@@ -80,7 +80,7 @@ export class Kernel {
     if (m.kind === 'fatal') return this.fail(m.message)
     if (m.kind === 'loading') return this.setStatus(this.status, m.message)
     if (m.kind === 'answered') return this.questions.get(m.id)?.(m.result)
-    if (m.kind === 'saved') return this.tree.save(m, this.synced).catch(e => console.warn('fichiers', e))
+    if (m.kind === 'saved') return this.tree.save(m, this.synced)
     const r = this.running
     if (!r || r.id !== m.cell) return
     if (m.kind === 'input') {

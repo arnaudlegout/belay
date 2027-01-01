@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, askName, choose, pickFiles, editInPlace, iconButton, topBar, HIDDEN} from './ui.js'
+import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, topBar, whilePressed, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -10,8 +10,8 @@ import {pickEvaluation} from './setup.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {backupBox, backupNotice, docNames, follow, touch} from './backup.js'
 import {EveryoneBar} from './everyone.js'
-import {cellsOf, isText, makeCell, loadIpynb, replaceIpynb, toIpynb, hasError, newId, contentOf} from './notebook.js'
-import {Blobs, FileTree, MAX_FILE, notebookPath, pathIn, sizeText} from './files.js'
+import {cellsOf, isPlain, isScript, isText, makeCell, loadIpynb, readDocument, replaceIpynb, toIpynb, hasError, newId, contentOf, keepExtension} from './notebook.js'
+import {Blobs, FileTree, MAX_FILE, hashOf, notebookPath, pathIn, placeOf, sizeText} from './files.js'
 import {relays, turn} from './config.js'
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`
@@ -42,7 +42,8 @@ export async function startTeacher(app, session, setup) {
   const online = new Set()
   const waiting = new Map() // uid -> nom
   const left = new Map() // uid -> heure du départ, pour les apprenants partis depuis l'ouverture de la page
-  const presence = new Map() // uid -> {hand, about, nb, cell} ; about : le notebook pour lequel il demande de l'aide
+  const presence = new Map() // uid -> {hand, about, nb, cell, files} ; about : le notebook pour lequel il demande de l'aide ; files : ses données
+  const fetching = new Map() // `${uid}/${empreinte}` -> nom, pour les fichiers demandés à un apprenant
   const expanded = new Set() // apprenants dont on affiche tous les notebooks
 
   const identity = await importUserIdentity(session.key)
@@ -66,11 +67,19 @@ export async function startTeacher(app, session, setup) {
   /** Nom affiché depuis le répertoire id : « avancé/Exo 9 ». */
   const nameFrom = (id, x, name) => (x.folder ?? null) === id || !folderName(x.folder)?.startsWith(folderName(id) + '/') ? name
     : folderName(x.folder).slice(folderName(id).length + 1) + '/' + name
+  const pathOf = n => notebookPath(folderName(n.folder), n.title, own.get(n.id).doc)
+  const dataPath = f => pathIn(folderName(f.folder), f.name)
   const blobs = new Blobs('prof/' + session.id)
   const tree = new FileTree('prof/' + session.id, blobs, {
-    course: () => session.files.map(f => ({path: pathIn(folderName(f.folder), f.name), hash: f.hash})),
-    notebooks: () => session.notebooks.filter(n => own.has(n.id) && !n.evaluation).map(n => ({path: notebookPath(folderName(n.folder), n.title), doc: own.get(n.id).doc})),
-    onChange: () => draw()
+    course: () => session.files.map(f => ({path: dataPath(f), hash: f.hash, file: f, free: !f.given})),
+    notebooks: () => session.notebooks.filter(n => own.has(n.id) && !n.evaluation).map(n => ({path: pathOf(n), doc: own.get(n.id).doc, file: n, free: !held(n) && !own.get(n.id).kernel.running})),
+    create: createdByPython,
+    remove: list => drop(list.filter(x => own.has(x.id)), list.filter(x => !own.has(x.id))),
+    onChange() {
+      save()
+      tidyFiles()
+      draw()
+    }
   })
   const hashes = () => [...session.files.flatMap(f => [f.hash, f.given]), ...tree.hashes()].filter(Boolean)
   const tidyFiles = () => blobs.keepOnly(new Set(hashes())).catch(e => console.warn('fichiers', e))
@@ -79,6 +88,14 @@ export async function startTeacher(app, session, setup) {
     const name = folderName(id), inside = family(id)
     return session.files.filter(f => inside.has(f.folder ?? null) || name !== null && (f.folder == null || name.startsWith(folderName(f.folder) + '/')))
   }
+
+  /** Ce qu'un notebook ou un fichier Python de ce répertoire peut lire ou importer : même répertoire, répertoires au-dessus, et sous-répertoires sans notebook, comme un module Python. */
+  const reaches = (from, to) => {
+    const [a, b] = [folderName(from), folderName(to)].map(name => (name === null ? '' : name + '/'))
+    return a.startsWith(b) || b.startsWith(a) && inFolder(to).every(n => isPlain(own.get(n.id).doc))
+  }
+  const readable = x => isScript(own.get(x.id).doc) || isText(own.get(x.id).doc) && !/\.(txt|md)$/i.test(x.title) // un .csv, mais pas des notes personnelles
+  const scriptsFor = n => session.notebooks.filter(x => x !== n && !x.evaluation && readable(x) && sendable(x) && !x.reserved && reaches(n.folder ?? null, x.folder ?? null))
 
   const openDoc = name => openStore(`belay/${session.id}/${name}`)
 
@@ -93,6 +110,7 @@ export async function startTeacher(app, session, setup) {
       online.delete(uid)
       waiting.delete(uid)
       presence.delete(uid)
+      for (const key of [...fetching.keys()]) if (key.startsWith(uid + '/')) fetching.delete(key)
       for (const [key, r] of remote) if (key.startsWith(uid + '/')) {
         r.share.forgetCursors()
         r.status = {status: 'off', detail: 'Apprenant déconnecté'}
@@ -101,6 +119,7 @@ export async function startTeacher(app, session, setup) {
       draw()
     },
     onControl,
+    onFile: (bytes, hash, uid) => receiveFile(bytes, hash, uid).catch(e => console.error(e)),
     onError(e) {
       console.warn('belay room', e)
       if (e.code === 'peer-connect-failed') showNotice('La connexion directe avec un apprenant a échoué, Belay réessaie. S’il est derrière la même box que vous, c’est une limite des navigateurs (voir le README). Sinon, son réseau bloque sans doute ce type de connexion.')
@@ -152,6 +171,8 @@ export async function startTeacher(app, session, setup) {
       return
     }
     const p = presence.get(uid) ?? {}
+    if (m.t === 'files') presence.set(uid, {...p, files: m.list.slice(0, 500).map(f => ({path: String(f.path), hash: String(f.hash), size: Number(f.size) || 0}))})
+    if (m.t === 'no-file') fetching.delete(`${uid}/${m.hash}`)
     if (m.t === 'hand') presence.set(uid, {...p, hand: Boolean(m.up), about: {nb: m.nb, live: m.live}})
     if (m.t === 'where') {
       presence.set(uid, {...p, nb: m.nb, cell: m.cell})
@@ -247,6 +268,8 @@ export async function startTeacher(app, session, setup) {
     given: [...ordered(), evaluation()].filter(n => n?.version).map(n => ({source: n.id, version: n.version, title: n.title, folder: folderName(n.folder), evaluation: n.evaluation})),
     files: session.files.filter(f => f.given).map(f => ({id: f.id, name: f.name, folder: folderName(f.folder), hash: f.given, size: f.size})),
     space: session.folders.find(f => f.space)?.name ?? null,
+    // Seulement les répertoires dont il a quelque chose : l'identifiant lui permet de suivre un renommage.
+    folders: session.folders.filter(f => f.space || inFolder(f.id).some(n => n.version) || filesIn(f.id).some(x => x.given)).map(({id, name}) => ({id, name})),
     withdrawn: session.withdrawn
   }, target)
 
@@ -347,7 +370,7 @@ export async function startTeacher(app, session, setup) {
     session.files = session.files.filter(f => !files.includes(f))
     for (const n of list) {
       const nb = own.get(n.id)
-      if (workspace.key === 'prof/' + n.id) workspace.empty(h('p', {}, isText(nb.doc) ? 'Fichier supprimé.' : 'Notebook supprimé.'))
+      if (workspace.key === 'prof/' + n.id) workspace.empty(h('p', {}, isPlain(nb.doc) ? 'Fichier supprimé.' : 'Notebook supprimé.'))
       nb.kernel.stop()
       nb.share.close()
       nb.erase()
@@ -362,31 +385,32 @@ export async function startTeacher(app, session, setup) {
   const UP_TO_DATE = 'distribué, à jour'
   const fileHint = f => !sendableFile(f) ? UP_TO_DATE : `${f.given ? 'données modifiées' : f.reserved ? 'réservé' : 'données'}, ${sizeText(f.size)}`
   /** Répertoires dans l'ordre affiché ; ce qui n'en a pas vient en dernier, sous son propre titre. */
-  const byFolder = draw => [...session.folders.map(f => f.id), null].flatMap(id => draw(id).map(i => ({...i, group: session.folders.length ? folderName(id) ?? 'Sans répertoire' : null})))
+  const byFolder = draw => [...session.folders.map(f => f.id), null].flatMap(id => draw(id).map(i => ({...i, group: session.folders.length ? folderName(id) ?? 'Racine' : null})))
 
   /** Bouton « Distribuer » : toute la formation, rien de coché d'avance. Ce qui n'est pas coché ne change pas. Ce qui est déjà distribué, à jour, reste visible mais figé. */
   async function distributeAny() {
     // Un notebook part avec les données qu'il peut lire : celles de son répertoire et des répertoires au-dessus.
-    const dataFor = n => session.files.filter(f => sendableFile(f) && !f.reserved && (f.folder == null || (folderName(n.folder) + '/').startsWith(folderName(f.folder) + '/'))).map(f => f.id)
+    // Et avec les fichiers Python qu'il peut importer et les fichiers texte de données, comme un .csv.
+    const dataFor = n => session.files.filter(f => sendableFile(f) && !f.reserved && (f.folder == null || (folderName(n.folder) + '/').startsWith(folderName(f.folder) + '/'))).concat(scriptsFor(n)).map(x => x.id)
     const items = byFolder(id => [
       ...inFolder(id).map(n => ({id: n.id, label: n.title, brings: dataFor(n), locked: !sendable(n), hint: !sendable(n) ? UP_TO_DATE : n.version ? 'modifié depuis l’envoi' : n.live ? 'montré en direct' : n.reserved ? 'réservé' : 'jamais distribué'})),
       ...filesIn(id).map(f => ({id: f.id, label: f.name, locked: !sendableFile(f), hint: fileHint(f)})),
       ...(id !== null && !notebooksUnder(id).length && !filesUnder(id).length ? [{empty: 'Répertoire vide'}] : [])
     ])
     const chosen = await choose('Distribuer aux apprenants', 'Envoyer',
-      'Chacun reçoit sa propre copie, sans les sorties. Cocher un notebook coche aussi les données de son répertoire. Ce qui est grisé est déjà chez les apprenants, à jour.', items, {needed: true})
+      'Chacun reçoit sa propre copie, sans les sorties. Cocher un notebook coche aussi les données et les fichiers Python de son répertoire. Ce qui est grisé est déjà chez les apprenants, à jour.', items, {needed: true})
     if (chosen) push(session.notebooks.filter(n => chosen.has(n.id)), session.files.filter(f => chosen.has(f.id)))
   }
 
-  /** only : un seul notebook, proposé avec les données de son répertoire. */
+  /** only : un seul notebook, proposé avec les données et les fichiers Python de son répertoire. */
   async function distribute(id, only) {
-    const list = only ? [only] : notebooksUnder(id)
+    const list = only ? [only, ...scriptsFor(only)] : notebooksUnder(id)
     const related = relatedFiles(id), files = related.filter(sendableFile)
-    if (only && !files.length) return push([only])
+    if (only && !files.length && list.length === 1) return push([only])
     const chosen = await choose('Distribuer aux apprenants', 'Envoyer',
       'Chacun reçoit sa propre copie, sans les sorties. Ce qui est décoché reste réservé au formateur, y compris la prochaine fois. Ce qui est grisé est déjà chez les apprenants, à jour.',
       [...list.map(n => ({
-        id: n.id, label: nameFrom(id, n, n.title), checked: Boolean(only) || !n.reserved, locked: !sendable(n), hint: !sendable(n) ? UP_TO_DATE : n.version ? 'modifié depuis l’envoi' : n.reserved ? 'réservé' : 'nouveau'
+        id: n.id, label: nameFrom(id, n, n.title), checked: n === only || !n.reserved, locked: !sendable(n), hint: !sendable(n) ? UP_TO_DATE : n.version ? 'modifié depuis l’envoi' : n.reserved ? 'réservé' : 'nouveau'
       })), ...(only ? files : related).map(f => ({
         id: f.id, label: nameFrom(id, f, f.name), checked: !f.reserved, locked: !sendableFile(f), hint: fileHint(f)
       }))])
@@ -410,13 +434,32 @@ export async function startTeacher(app, session, setup) {
   // --- notebooks des apprenants ---
   async function receiveList(uid, list) {
     const learner = session.learners[uid]
-    learner.notebooks = list.slice(0, 500).map(n => ({id: String(n.id), source: n.source ? String(n.source) : null, title: String(n.title).slice(0, 120), text: Boolean(n.text)}))
+    const before = learner.notebooks
+    learner.notebooks = list.slice(0, 500).map(n => ({id: String(n.id), source: n.source ? String(n.source) : null, title: String(n.title).slice(0, 120), folder: n.folder ? String(n.folder) : null, text: Boolean(n.text)}))
     save()
+    // Ce qu'il avait créé et vient de supprimer ne reste pas à l'écran.
+    if (!everyone && before.some(n => !n.source && workspace.key === `u/${uid}/${n.id}` && !learner.notebooks.some(x => x.id === n.id))) workspace.empty(h('p', {}, `${learner.name} a supprimé ce fichier.`))
+    for (const {id, title} of learner.notebooks) workspace.rename(`u/${uid}/${id}`, title)
     for (const {id} of learner.notebooks) if (remote.has(`${uid}/${id}`)) synchronize(uid, id)
-    // Les fichiers texte (évaluations) sont suivis en permanence, pour les garder même si l'apprenant part.
-    await Promise.all(learner.notebooks.filter(n => n.text).map(n => openRemote(uid, n.id)))
+    // Les fichiers texte distribués (évaluations) sont suivis en permanence, pour les garder même si l'apprenant part.
+    await Promise.all(learner.notebooks.filter(n => n.text && n.source).map(n => openRemote(uid, n.id)))
     const here = presence.get(uid)?.nb
     if (learner.notebooks.some(n => n.id === here)) await openRemote(uid, here)
+    draw()
+  }
+
+  /** Ses données restent chez lui : on les demande un par un, d'un clic, tant qu'il est connecté. */
+  function fetchFile(uid, {path, hash}) {
+    fetching.set(`${uid}/${hash}`, path.split('/').pop())
+    link.sendControl({t: 'want-file', hash}, uid)
+    draw()
+  }
+
+  async function receiveFile(bytes, hash, uid) {
+    const key = `${uid}/${hash}`, name = fetching.get(key)
+    if (!name || !accepted(uid) || (await hashOf(bytes)) !== hash) return // seulement ce qui a été demandé
+    fetching.delete(key)
+    download(name, bytes, 'application/octet-stream')
     draw()
   }
 
@@ -460,7 +503,7 @@ export async function startTeacher(app, session, setup) {
       }, 400)
     })
     nb.kernel = new Kernel(doc, (status, detail) => workspace.setStatus('prof/' + n.id, (nb.status = {status, detail})),
-      {tree, cwd: () => pathIn(folderName(n.folder))})
+      {tree, cwd: () => pathIn(folderName(n.folder)), path: () => pathOf(n)})
     nb.share = link.share('live/' + n.id, doc, {peers: () => (n.live ? present() : []), canWrite: () => false})
     nb.share.awareness.setLocalStateField('user', {name: 'Formateur', color: '#b4530a', colorLight: '#b4530a33'})
     own.set(n.id, nb)
@@ -471,6 +514,17 @@ export async function startTeacher(app, session, setup) {
     await openOwn(n, fill)
     session.notebooks.push(n)
     return n
+  }
+
+  /** Un fichier écrit par Python se range là où il l'a écrit, comme s'il venait du bouton « Ajouter ». */
+  async function createdByPython(path, {content, hash, size}) {
+    const {folder: dir, name} = placeOf(path)
+    const home = session.folders.find(f => f.name === dir)
+    // « data/ventes.csv », importé avec son répertoire, n'a pas de répertoire à lui dans Belay : son voisin non plus.
+    const near = !content && !home && session.files.find(f => f.name.includes('/') && placeOf(dataPath(f)).folder === dir)
+    const folder = near ? near.folder ?? null : dir === null ? null : (home ?? makeFolder(dir)).id
+    if (content) await add(content.cells ? name.replace(/\.ipynb$/i, '') : name, folder, doc => loadIpynb(doc, content))
+    else session.files.push({id: newId(), name: near ? path.slice(pathIn(folderName(folder)).length + 1) : name, folder, hash, size, given: null, reserved: false, made: true})
   }
 
   function makeFolder(name, path = null) {
@@ -489,7 +543,6 @@ export async function startTeacher(app, session, setup) {
   async function importFiles(files, target, into) {
     const nameOf = f => f.webkitRelativePath || f.name
     const visible = files.filter(f => !nameOf(f).split('/').some(part => HIDDEN.test(part)))
-    const notebooks = visible.filter(f => /\.ipynb$/i.test(f.name)).sort((a, b) => byName(nameOf(a).replace(/\.ipynb$/i, ''), nameOf(b).replace(/\.ipynb$/i, '')))
     if (!files.length) return
     const added = [], differing = [], failed = []
     let unchanged = 0, addedFiles = 0
@@ -500,20 +553,31 @@ export async function startTeacher(app, session, setup) {
     const linked = path => into && path === top ? into
       : session.folders.find(f => f.path === path && (!into || f.name === shown(path))) ?? session.folders.find(f => f.name === shown(path))
     if (into) into.path ??= top
-    if (target === undefined) {
-      // Les parents d'abord, pour garder l'ordre de l'arborescence.
-      for (const path of [...new Set(notebooks.map(dirOf))].sort(byName)) linked(path) ?? makeFolder(shown(path), path)
-    }
-    for (const file of notebooks) {
-      const content = new Y.Doc()
-      let nb
+    // Notebooks et fichiers Python s'ouvrent dans un éditeur ; le reste est rangé avec les données.
+    const notebooks = new Map()
+    for (const file of visible.filter(f => /\.(ipynb|py)$/i.test(f.name)).sort((a, b) => byName(nameOf(a).replace(/\.ipynb$/i, ''), nameOf(b).replace(/\.ipynb$/i, '')))) {
+      // Importé avant que Belay sache ouvrir les .py, et déjà distribué : il reste une donnée.
+      const path = target === undefined ? pathIn(shown(nameOf(file))) : pathIn(folderName(target), file.name)
+      const data = session.files.find(f => pathIn(folderName(f.folder), f.name) === path)
+      if (data?.given) continue
       try {
-        nb = JSON.parse(await file.text())
+        const nb = await readDocument(file), content = new Y.Doc()
+        if (!nb) continue
         loadIpynb(content, nb)
+        notebooks.set(file, {nb, content})
+        if (data) session.files = session.files.filter(f => f !== data)
       } catch (err) {
         failed.push(`${file.name} (${err.message})`)
-        continue
+        notebooks.set(file, null)
       }
+    }
+    if (target === undefined) {
+      // Les parents d'abord, pour garder l'ordre de l'arborescence.
+      for (const path of [...new Set([...notebooks.keys()].map(dirOf))].sort(byName)) linked(path) ?? makeFolder(shown(path), path)
+    }
+    for (const [file, read] of notebooks) {
+      if (!read) continue
+      const {nb, content} = read
       let folder = target
       if (target === undefined) {
         const path = dirOf(file)
@@ -529,7 +593,7 @@ export async function startTeacher(app, session, setup) {
       else if (contentOf(own.get(same.id).doc) === contentOf(content)) unchanged++
       else differing.push({label: same.title, apply: () => replaceIpynb(own.get(same.id).doc, nb)})
     }
-    for (const file of visible.filter(f => !notebooks.includes(f))) {
+    for (const file of visible.filter(f => !notebooks.has(f))) {
       if (file.size > MAX_FILE) {
         failed.push(`${file.name} (plus de ${sizeText(MAX_FILE)})`)
         continue
@@ -555,8 +619,10 @@ export async function startTeacher(app, session, setup) {
       confirm(`Ces fichiers existent déjà avec un contenu différent :\n${list}\n\nLes remplacer par la version du disque ? Annuler les garde tels quels.`)
     if (replace) for (const d of differing) d.apply()
     changed()
+    const scripts = added.filter(n => isScript(own.get(n.id).doc)).length, books = added.length - scripts
     showNotice([
-      added.length > 0 && `${plural(added.length, 'notebook')} ajouté${added.length > 1 ? 's' : ''}`,
+      books > 0 && `${plural(books, 'notebook')} ajouté${books > 1 ? 's' : ''}`,
+      scripts > 0 && `${scripts} fichier${scripts > 1 ? 's' : ''} Python ajouté${scripts > 1 ? 's' : ''}`,
       addedFiles > 0 && `${plural(addedFiles, 'fichier')} de données ajouté${addedFiles > 1 ? 's' : ''}`,
       replace && `${plural(differing.length, 'fichier')} remplacé${differing.length > 1 ? 's' : ''}`,
       unchanged > 0 && `${plural(unchanged, 'fichier')} déjà à jour`,
@@ -566,19 +632,15 @@ export async function startTeacher(app, session, setup) {
     if (added.length) show('prof', added[0].id)
   }
 
-  async function newNotebook(folder) {
-    const title = await askName('Nom du notebook', `Notebook ${inFolder(folder).length + 1}`, 'Créer')
-    if (!title) return
-    const n = await add(title, folder)
-    save()
-    show('prof', n.id)
-  }
+  /** Où ranger un ajout, dans l'ordre affiché ; f : répertoire imposé. Le répertoire du fichier ouvert est proposé d'abord. */
+  const places = f => (f ? [f] : [...session.folders, {id: null, name: null}]).map(({id, name}) => ({id, name}))
+  const placeHere = () => session.notebooks.find(n => workspace.key === 'prof/' + n.id)?.folder ?? null
 
-  async function newText(folder) {
-    let title = await askName('Nom du fichier texte', 'notes.txt', 'Créer')
-    if (!title) return
-    if (!/\.txt$/i.test(title)) title += '.txt'
-    const n = await add(title, folder, doc => loadIpynb(doc, {text: ''}))
+  /** kind : notebook, script (fichier Python) ou text. */
+  async function create(kind, into) {
+    const asked = await askNew(kind, tree, places(into), placeHere())
+    if (!asked) return
+    const n = await add(asked.title, asked.place.id, asked.content && (doc => loadIpynb(doc, asked.content)))
     save()
     show('prof', n.id)
   }
@@ -662,30 +724,33 @@ export async function startTeacher(app, session, setup) {
     save()
   }
 
-  async function newFolder() {
-    const name = await askName('Nom du répertoire', '', 'Créer')
-    if (!name) return
-    const f = makeFolder(name)
+  async function newFolder(into) {
+    const asked = await askWhere('Nom du répertoire', 'Créer', places(into), null, () => '')
+    if (!asked) return
+    const name = [asked.place.name, asked.name].filter(Boolean).join('/')
+    const f = session.folders.find(f => f.name === name) ?? makeFolder(name)
     changed()
     return f
   }
 
   // --- menus ---
-  const addMenu = e => menu(e.currentTarget, [
-    ['Importer un répertoire…', async () => importFiles(await pickFiles({directory: true}))],
-    ['Importer des fichiers…', async () => importFiles(await pickFiles(), null)],
-    ['Nouveau répertoire…', newFolder],
-    ['Nouveau notebook…', () => newNotebook(null)],
-    ['Nouveau fichier texte…', () => newText(null)]
-  ])
+  /** f : répertoire d'accueil ; sans lui, toute la formation. */
+  const adding = f => addItems({
+    create: kind => create(kind, f),
+    folder: () => newFolder(f),
+    files: async () => {
+      const asked = await askFiles(places(f), placeHere())
+      if (asked) importFiles(asked.files, asked.place.id)
+    },
+    directory: async () => importFiles(await pickFiles({directory: true}), undefined, f)
+  }, Boolean(f))
+  const addMenu = e => menu(e.currentTarget, adding())
 
   const folderMenu = (e, f) => {
     const list = notebooksUnder(f.id), files = filesUnder(f.id)
     menu(e.currentTarget, [
-      ['Importer des fichiers ici…', async () => importFiles(await pickFiles(), f.id)],
-      ['Importer un répertoire ici…', async () => importFiles(await pickFiles({directory: true}), undefined, f)],
-      ['Nouveau notebook ici…', () => newNotebook(f.id)],
-      ['Nouveau fichier texte ici…', () => newText(f.id)],
+      ...adding(f),
+      '',
       (list.some(sendable) || relatedFiles(f.id).some(sendableFile)) && ['Distribuer ce répertoire…', () => distribute(f.id)],
       ['Renommer (F2)', () => rename(f.id)],
       (list.some(held) || files.some(f => f.given)) && ['Retirer chez les apprenants', () => askWithdraw(list, `tout le répertoire « ${f.name} »`, files), true],
@@ -698,14 +763,22 @@ export async function startTeacher(app, session, setup) {
     ])
   }
 
+  /** n : un document ou une donnée. */
   async function move(n) {
     const button = document.querySelector(`[data-more="${n.id}"]`)
+    const put = id => {
+      // Un même nom y est peut-être déjà.
+      if (own.has(n.id)) workspace.rename('prof/' + n.id, (n.title = tree.freeTitle(folderName(id), n.title, own.get(n.id).doc)))
+      else n.name = tree.freeName(folderName(id), n.name.split('/').pop())
+      n.folder = id
+      changed()
+    }
     menu(button, [
-      ...session.folders.filter(f => f.id !== n.folder).map(f => [f.name, () => ((n.folder = f.id), changed())]),
-      (n.folder ?? null) !== null && ['Sans répertoire', () => ((n.folder = null), changed())],
+      ...session.folders.filter(f => f.id !== n.folder).map(f => [f.name, () => put(f.id)]),
+      (n.folder ?? null) !== null && ['Racine', () => put(null)],
       ['Nouveau répertoire…', async () => {
         const f = await newFolder()
-        if (f) (n.folder = f.id), changed()
+        if (f && f.id !== n.folder) put(f.id)
       }]
     ])
   }
@@ -724,23 +797,30 @@ export async function startTeacher(app, session, setup) {
 
   // --- renommage sur place : double-clic, F2 ou menu ---
   let renaming = false
+  const pressing = whilePressed(sidebar, () => draw())
   function rename(id) {
     if (id.startsWith('learner/')) return renameLearner(id.slice(8))
     const folder = session.folders.find(f => f.id === id)
-    const n = session.notebooks.find(n => n.id === id)
+    const n = session.notebooks.find(n => n.id === id), data = session.files.find(f => f.id === id)
     const button = sidebar.querySelector(`[data-rename="${id}"]`)
     if (!button || renaming) return
     renaming = true // la barre latérale n'est pas redessinée pendant la saisie
-    editInPlace(button, folder?.name ?? n.title, name => {
+    editInPlace(button, (folder ?? data)?.name ?? n.title, typed => {
       renaming = false
-      const taken = name && (folder ? session.folders.some(f => f !== folder && f.name === name) : inFolder(n.folder ?? null).some(x => x !== n && x.title === name))
+      // Un fichier garde son extension, même si on l'oublie.
+      const name = !typed || folder || n && !isPlain(own.get(id).doc) ? typed : keepExtension(data ? typed.split('/').filter(s => s.trim() && !/^\.+$/.test(s)).join('/') : typed, n?.title ?? data.name)
+      if (name === (n?.title ?? data?.name)) return draw()
+      const pathWith = name => (n ? notebookPath(folderName(n.folder), name, own.get(id).doc) : pathIn(folderName(data.folder), name))
+      const taken = name && (folder ? session.folders.some(f => f !== folder && f.name === name)
+        : tree.paths().some(p => p !== pathWith(n?.title ?? data.name) && p.toLowerCase() === pathWith(name).toLowerCase()))
       if (taken) showNotice(`Le nom « ${name} » est déjà pris${folder ? '' : ' dans ce répertoire'}.`, 8)
       if (!name || taken) return draw()
       if (folder) {
         // Les sous-répertoires suivent, pour que les chemins relatifs restent valables.
         for (const f of session.folders) if (f.name.startsWith(folder.name + '/')) f.name = name + f.name.slice(folder.name.length)
         folder.name = name
-      } else {
+      } else if (data) data.name = name
+      else {
         n.title = name
         workspace.rename('prof/' + id, name)
       }
@@ -765,18 +845,7 @@ export async function startTeacher(app, session, setup) {
     }, NAME_LENGTH)
   }
 
-  // Le premier clic ouvre et redessine la barre : on reconnaît le double-clic nous-mêmes.
-  let lastClick = {}
-  const clickOrRename = (id, action, undo) => e => {
-    const double = e.detail > 0 && lastClick.id === id && e.timeStamp - lastClick.time < 450
-    lastClick = double ? {} : {id, time: e.timeStamp}
-    if (double) undo?.(), rename(id)
-    else action()
-  }
-  sidebar.addEventListener('keydown', e => {
-    const id = e.key === 'F2' && e.target.closest('[data-rename]')?.dataset.rename
-    if (id) e.preventDefault(), rename(id)
-  })
+  const clickOrRename = renameOnClick(sidebar, rename)
 
   // --- affichage ---
   const bar = new EveryoneBar(uid => showEveryone(everyone.source, uid))
@@ -830,7 +899,7 @@ export async function startTeacher(app, session, setup) {
       const {doc, kernel, share, status} = own.get(id)
       workspace.open({
         key: 'prof/' + id, title: n.title, context: audience(n), doc, awareness: share.awareness, status, readOnly: n.evaluation, exportable: true,
-        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q)}
+        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q), files: () => tree.modules(pathIn(folderName(n.folder)), pathOf(n))}
       })
     } else {
       const learner = session.learners[uid]
@@ -868,24 +937,20 @@ export async function startTeacher(app, session, setup) {
       n.version ? h('small', {}, own.get(n.id).modified ? 'distribué, modifié depuis l’envoi' : 'distribué, une copie chacun') : n.reserved && h('small', {}, 'réservé'))),
     more(n.title, e => notebookMenu(e, n), n.id))
 
-  const openData = new Set()
-  function drawFiles(id) {
-    const list = filesIn(id)
-    if (!list.length) return []
-    const open = openData.has(id)
-    return [
-      h('button', {className: 'item', 'data-focus': 'data/' + id, ariaExpanded: String(open), onclick: () => (open ? openData.delete(id) : openData.add(id), draw())},
-        h('span', {className: 'caret'}), h('span', {className: 'label'}, 'Données'), h('small', {}, list.length)),
-      open && list.map(f => h('div', {className: 'own'},
-        h('span', {className: 'item file'}, h('span', {className: 'label', title: f.name}, f.name),
-          h('small', {}, `${sizeText(f.size)}${!f.given ? (f.reserved ? ', réservé' : '') : f.given === f.hash ? ', distribué' : ', modifié'}`)),
-        more(f.name, e => menu(e.currentTarget, [
-          ['Télécharger', async () => download(f.name.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')],
-          f.given !== f.hash && [f.given ? 'Mettre à jour chez les apprenants' : 'Distribuer', () => push([], [f])],
-          f.given && ['Retirer chez les apprenants', () => askWithdraw([], `« ${f.name} »`, [f]), true],
-          ['Supprimer…', () => remove([], `« ${f.name} »`, [f]), true]
-        ]), f.id)))
-    ]
+  /** Une donnée, à côté des notebooks : il n'y a que « Montrer en direct » qu'elle ne sait pas faire. */
+  function drawData(f) {
+    const fetch = async () => download(f.name.split('/').pop(), await blobs.get(f.hash), 'application/octet-stream')
+    return h('div', {className: 'own'},
+      renamable(f.id, h('button', {className: 'item file', 'data-focus': 'data/' + f.id, onclick: clickOrRename(f.id, fetch)}, h('span', {className: 'label'}, f.name),
+        h('small', {}, `${sizeText(f.size)}${!f.given ? (f.reserved ? ', réservé' : '') : f.given === f.hash ? ', distribué' : ', modifié'}`)), `Télécharger ${f.name} (F2 pour renommer)`),
+      more(f.name, e => menu(e.currentTarget, [
+        ['Télécharger', fetch],
+        f.given !== f.hash && [f.given ? 'Mettre à jour chez les apprenants' : 'Distribuer', () => push([], [f])],
+        ['Renommer (F2)', () => rename(f.id)],
+        ['Déplacer vers…', () => move(f)],
+        f.given && ['Retirer chez les apprenants', () => askWithdraw([], `« ${f.name} »`, [f]), true],
+        ['Supprimer…', () => remove([], `« ${f.name} »`, [f]), true]
+      ]), f.id))
   }
 
   function drawFolder(f) {
@@ -895,7 +960,7 @@ export async function startTeacher(app, session, setup) {
       renamable(f.id, h('button', {className: 'item folder-name', 'data-focus': f.id, ariaExpanded: String(!f.collapsed), onclick: clickOrRename(f.id, fold, fold)},
         h('span', {className: 'caret'}), icon('folder'), h('span', {className: 'label', title: f.name}, f.name), h('small', {}, inFolder(f.id).length + filesIn(f.id).length))),
       more(f.name, e => folderMenu(e, f), f.id)),
-    !f.collapsed && h('div', {className: 'folder-body'}, !notebooksUnder(f.id).length && !filesUnder(f.id).length && h('p', {className: 'hint'}, 'Répertoire vide.'), inFolder(f.id).map(drawNotebook), drawFiles(f.id)))
+    !f.collapsed && h('div', {className: 'folder-body'}, !notebooksUnder(f.id).length && !filesUnder(f.id).length && h('p', {className: 'hint'}, 'Répertoire vide.'), inFolder(f.id).map(drawNotebook), filesIn(f.id).map(drawData)))
   }
 
   const leftText = time => {
@@ -904,24 +969,45 @@ export async function startTeacher(app, session, setup) {
   }
   setInterval(() => sidebar.querySelectorAll('[data-left]').forEach(el => (el.textContent = leftText(Number(el.dataset.left)))), 20_000)
 
+  /** Tous les fichiers d'un apprenant, rangés comme chez lui : les répertoires du formateur dans son ordre, chacun suivi de ses sous-répertoires, puis les siens, et la racine en dernier. */
+  function filesOf(uid, l, drawOne) {
+    const groups = new Map(), put = (folder, name, el) => (groups.get(folder) ?? groups.set(folder, []).get(folder)).push({name, el})
+    for (const n of l.notebooks) if (n !== theirs(l)) {
+      const given = session.notebooks.find(x => x.id === n.source) // pour un apprenant qui n'est pas revenu depuis que Belay note les répertoires
+      put(n.folder === undefined ? folderName(given?.folder) : n.folder, n.title, drawOne(n))
+    }
+    for (const f of online.has(uid) && presence.get(uid)?.files || []) {
+      const {folder, name} = placeOf(f.path), busy = fetching.has(`${uid}/${f.hash}`)
+      put(folder, name, h('button', {className: 'item file', 'data-focus': `file/${uid}/${f.path}`, title: `Télécharger ${name}`, disabled: busy, onclick: () => fetchFile(uid, f)}, h('span', {className: 'label'}, name), h('small', {}, busy ? 'en route…' : sizeText(f.size))))
+    }
+    const rank = new Map(session.folders.map((f, k) => [f.name, k]))
+    const top = name => (name === null ? Infinity : rank.get(name) ?? rank.get(name.split('/').map((_, k, all) => all.slice(0, -1 - k).join('/')).find(parent => rank.has(parent))) ?? rank.size)
+    return [...groups].sort(([a], [b]) => (a === null) - (b === null) || top(a) - top(b) || byName(a, b)).map(([folder, list]) => {
+      const rows = list.sort((a, b) => byName(a.name, b.name)).map(x => x.el)
+      return folder === null ? rows : h('div', {className: 'learner-folder', role: 'group', ariaLabel: folder},
+        h('div', {className: 'item folder-name'}, icon('folder'), h('span', {className: 'label', title: folder}, folder), h('small', {}, rows.length)), h('div', {className: 'folder-body'}, rows))
+    }).flat()
+  }
+
   function drawLearner([uid, l]) {
     const p = presence.get(uid)
     const all = expanded.has(uid)
     const here = online.has(uid) ? p?.nb : null
     const open = n => () => show('learner', n.id, uid)
     const fold = () => (expanded.delete(uid) || expanded.add(uid), draw())
+    const drawOne = n => {
+      const r = remote.get(`${uid}/${n.id}`)
+      return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {className: 'active', title: `${l.name} est sur ce notebook en ce moment`}, 'actif'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
+    }
     return h('div', {className: 'learner', 'data-online': String(online.has(uid))},
       h('div', {className: 'learner-row'}, renamable('learner/' + uid, h('button', {className: 'item learner-name', 'data-focus': 'learner/' + uid, ariaExpanded: String(all), onclick: clickOrRename('learner/' + uid, fold, fold)},
         h('i', {className: 'dot'}), h('span', {className: 'label'}, l.name),
         p?.hand && h('strong', {className: 'hand'}, 'Demande de l’aide'),
         h('span', {className: 'caret'}),
         left.has(uid) && h('small', {className: 'left', 'data-left': left.get(uid)}, leftText(left.get(uid)))),
-        'Cliquer pour afficher tous ses notebooks, double-cliquer (ou F2) pour changer son nom'),
+        'Cliquer pour afficher tous ses fichiers, double-cliquer (ou F2) pour changer son nom'),
         iconButton('trash', `Retirer ${l.name} de la formation`, () => expel(uid), 'trash')),
-      l.notebooks.filter(n => (all || n.id === here) && n !== theirs(l)).map(n => {
-        const r = remote.get(`${uid}/${n.id}`)
-        return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {className: 'active', title: `${l.name} est sur ce notebook en ce moment`}, 'actif'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
-      }))
+      all ? filesOf(uid, l, drawOne) : l.notebooks.filter(n => n.id === here && n !== theirs(l)).map(drawOne))
   }
 
   // --- évaluation : tout est dans la barre du haut, réuni dans un cadre ---
@@ -975,7 +1061,7 @@ export async function startTeacher(app, session, setup) {
     if (shown) workspace.setContext(workspace.key, audience(shown))
     drawAlerts()
     drawEvaluation()
-    if (renaming) return
+    if (renaming || pressing()) return
     const focus = sidebar.contains(document.activeElement) && document.activeElement.dataset.focus
     // D'abord ceux qui appellent, puis ceux qui viennent de partir, ceux qui sont là et les absents.
     const rank = uid => (needsHelp(uid) ? 0 : left.has(uid) ? 1 : online.has(uid) ? 2 : 3)
@@ -989,15 +1075,14 @@ export async function startTeacher(app, session, setup) {
     const firstGiven = all.find(n => n.version)
     tabs.panel('notebooks').replaceChildren(...[
       h('div', {className: 'panel-tools'},
-        h('button', {onclick: addMenu, title: 'Importer ou créer des notebooks, des fichiers et des répertoires'}, 'Ajouter'),
+        addButton(addMenu, 'Créer ou importer des notebooks, des fichiers et des répertoires'),
         h('button', {onclick: distributeAny, disabled: !all.length && !session.files.length, ariaLabel: `Distribuer, ${givenText}`, title: `${givenText}.\n${canSend ? 'Cliquez pour choisir quoi donner aux apprenants : chacun a son exemplaire, modifiable.' : all.length ? 'Les apprenants ont déjà tout, à jour. Cliquez pour voir la liste.' : 'Ajoutez d’abord des notebooks.'}`},
           'Distribuer', h('span', {className: 'tally', 'data-on': String(given > 0)}, String(given))),
         h('button', {onclick: chooseLive, disabled: !all.length, ariaLabel: `En direct, ${liveText}`, title: `${liveText}.\n${all.length ? 'Cliquez pour choisir ce que les apprenants suivent, en lecture seule.' : 'Ajoutez d’abord des notebooks.'}`},
           'En direct', h('span', {className: 'tally live', 'data-on': String(live > 0)}, String(live)))),
       ...session.folders.map(drawFolder),
       (loose.length > 0 || filesIn(null).length > 0) && h('div', {className: 'folder'},
-        session.folders.length > 0 && h('p', {className: 'hint'}, 'Sans répertoire'), loose.map(drawNotebook), drawFiles(null)),
-      drawCreated(tree, blobs)
+        loose.map(drawNotebook), filesIn(null).map(drawData))
     ].filter(Boolean))
     tabs.panel('learners').replaceChildren(...[
       learners.length > 0 && h('div', {className: 'panel-head'}, h('span', {}, `${present().length} en ligne sur ${learners.length}`),
@@ -1024,6 +1109,7 @@ export async function startTeacher(app, session, setup) {
     if (course) (course.space = true), save()
   }
   await Promise.all(session.notebooks.map(n => openOwn(n)))
+  await tree.adopt()
   // Le compte des évaluations remplies tient aussi compte des absents.
   await Promise.all(Object.entries(session.learners).map(([uid, l]) => theirs(l) && openRemote(uid, theirs(l).id)))
   document.title = `Formateur · ${session.title} · Belay`

@@ -30,7 +30,7 @@ addEventListener('message', async ({data}) => {
   const settings = {extraPaths: ['/libs'], typeCheckingMode: 'off', pythonVersion: data.python}
   say({jsonrpc: '2.0', id: 0, method: 'initialize', params: {
     processId: null, rootUri: 'file:///src/', workspaceFolders: [{uri: 'file:///src/', name: 'src'}],
-    initializationOptions: {files: Object.assign({'/src/pyrightconfig.json': JSON.stringify(settings), '/src/notebook.py': ''}, ...libraries)},
+    initializationOptions: {files: Object.assign({'/src/pyrightconfig.json': JSON.stringify(settings), '/src/__belay__.py': ''}, ...libraries)},
     capabilities: {
       workspace: {configuration: true, workspaceFolders: true},
       textDocument: {
