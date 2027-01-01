@@ -41,7 +41,7 @@ with site() as (browser, url):
     prof.get_by_role("button", name="Tout exécuter").click(); done(prof, 1, 60_000); print(cell(prof, 1).locator(".outputs").inner_text())
     assert prof.locator(".nb-head h2").inner_text() == "notebook_prof"
     if SHOTS: prof.screenshot(path=f"{SHOTS}/setup.png")
-    alice, bob = join(browser, prof, "Alice"), join(browser, prof, "Bob/x"); badge = prof.locator(".evaluation .count-text"); expect(badge).to_have_text("0 sur 2")
+    alice, bob = join(browser, prof, "Alice"), join(browser, prof, "Bob/x"); badge = prof.locator(".evaluation .count-text"); expect(badge).to_have_text("0 sur 2"); expect(badge).to_have_attribute("title", "Pas encore remplie (2)\n• Alice\n• Bob/x")
     assert alice.locator(".nb-head h2").inner_text() != "Questions Elara.txt" and alice.locator(".sidebar", has_text="Questions Elara").count() == 0
     assert alice.locator(".folder-name .label").all_inner_texts() == ["EspaceFormation", "Exos", "Exos/avancé", "Exos/data"]
     assert prof.locator("#panel-notebooks .own .item", has_text="Exemples").locator("small").inner_text() == "distribué, une copie chacun"
@@ -58,7 +58,7 @@ with site() as (browser, url):
     if SHOTS: prof.get_by_role("button", name="Actions : évaluation").click(); prof.screenshot(path=f"{SHOTS}/evaluation-menu.png"); prof.keyboard.press("Escape")
     step("deux apprenants, exercice et données OK")
     alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Le plus réussi"); ed = alice.locator(".text-file .cm-content"); ed.click(); alice.keyboard.press("Control+End"); alice.keyboard.type("Très bien, été 😀")
-    alice.wait_for_timeout(500); expect(badge).to_have_text("1 sur 2"); alice.reload(); alice.get_by_role("button", name="Évaluer la formation").click()
+    alice.wait_for_timeout(500); expect(badge).to_have_text("1 sur 2"); expect(badge).to_have_attribute("title", "Évaluation remplie (1)\n• Alice\n\nPas encore remplie (1)\n• Bob/x"); alice.reload(); alice.get_by_role("button", name="Évaluer la formation").click()
     expect(alice.locator(".text-file")).to_contain_text("Très bien, été 😀", timeout=15_000); step("évaluation enregistrée toute seule")
     if SHOTS: alice.screenshot(path=f"{SHOTS}/evaluation.png")
     expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=30_000); prof.wait_for_timeout(1000)
@@ -69,7 +69,7 @@ with site() as (browser, url):
     print(dl.value.suggested_filename, z.namelist(), "|", prof.locator(".notice").inner_text())
     assert z.namelist() == ["Alice_évaluation.txt"] and "pas encore remplie : Bob/x" in prof.locator(".notice").inner_text() and "Très bien, été 😀" in z.read("Alice_évaluation.txt").decode()
     assert "Le plus réussi :\r\n" in z.read("Alice_évaluation.txt").decode()
-    bob.get_by_role("button", name="Évaluer la formation").click(); bob.locator(".text-file .cm-content").click(); bob.keyboard.insert_text("Vite"); bob.close(); expect(badge).to_have_text("2 sur 2")  # closed right away
+    bob.get_by_role("button", name="Évaluer la formation").click(); bob.locator(".text-file .cm-content").click(); bob.keyboard.insert_text("Vite"); bob.close(); expect(badge).to_have_text("2 sur 2"); expect(badge).to_have_attribute("title", "Évaluation remplie (2)\n• Alice\n• Bob/x")  # closed right away
     with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
     z = zipfile.ZipFile(dl.value.path()); assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Vite" in z.read("Bob-x_évaluation.txt").decode()
     # Replace, then delete the file: Alice's work stays in her archives

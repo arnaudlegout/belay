@@ -668,6 +668,8 @@ export async function startTeacher(app, session, setup) {
     const doc = copy && remote.get(`${uid}/${copy.id}`)?.doc
     return doc && isText(doc) && isAnswered(contentOf(doc))
   })
+  /** Names of the other learners, those who are away included. */
+  const unanswered = done => (uids => Object.entries(session.learners).filter(([uid]) => !uids.has(uid)).map(([, l]) => l.name).sort(byName))(new Set(done.map(([uid]) => uid)))
 
   async function setEvaluation({name, text}) {
     const n = await add(name, null, doc => loadIpynb(doc, {text}))
@@ -706,9 +708,7 @@ export async function startTeacher(app, session, setup) {
       text: contentOf(remote.get(`${uid}/${theirs(l).id}`).doc).replace(/\r?\n/g, '\r\n')
     }))
     download(String(t(`${fileSafe(session.title)}_évaluations.zip`, `${fileSafe(session.title)}_evaluations.zip`)), zip(files), 'application/zip')
-    const uids = new Set(done.map(([uid]) => uid))
-    const waitingFor = Object.entries(session.learners).filter(([uid]) => !uids.has(uid)).map(([, l]) => l.name).sort(byName)
-    const absent = waitingFor.join(', ')
+    const absent = unanswered(done).join(', ')
     showNotice(t(`${countFr(files.length, 'évaluation')} dans l’archive${absent ? ` ; pas encore remplie : ${absent}` : ''}.`, `${countEn(files.length, 'evaluation')} in the archive${absent ? `; not filled in yet: ${absent}` : ''}.`))
   }
 
@@ -1019,9 +1019,11 @@ export async function startTeacher(app, session, setup) {
   function drawEvaluation() {
     evaluationTools.hidden = !evaluation()
     addEvaluation.hidden = Boolean(evaluation())
-    const done = answers().length, total = Object.keys(session.learners).length
-    put(answered, 'textContent', t(`${done} sur ${total}`, `${done} of ${total}`))
-    put(answered, 'title', t(`${countFr(done, 'apprenant')} sur ${total} ${done > 1 ? 'ont' : 'a'} rempli l’évaluation`, `${done} of ${countEn(total, 'learner')} ${done === 1 ? 'has' : 'have'} filled in the evaluation`))
+    const done = answers(), filled = done.map(([, l]) => l.name).sort(byName), missing = unanswered(done), total = filled.length + missing.length
+    const list = (heading, names) => names.length && [`${heading} (${names.length})`, ...names.map(name => `• ${name}`)].join('\n')
+    put(answered, 'textContent', t(`${filled.length} sur ${total}`, `${filled.length} of ${total}`))
+    put(answered, 'title', !total ? t('Aucun apprenant pour l’instant.', 'No learner yet.')
+      : both(() => [list(t('Évaluation remplie', 'Evaluation filled in'), filled), list(t('Pas encore remplie', 'Not filled in yet'), missing)].filter(Boolean).join('\n\n')))
     put(collectButton, 'title', t('Les réponses arrivent ici toutes seules ; cliquez pour les ouvrir dans un fichier zip.', 'The answers arrive here on their own; click to open them in a zip file.'))
   }
 
