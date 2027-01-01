@@ -1,4 +1,4 @@
-"""Noyau Python : librairies, affichages, erreurs, interruption."""
+"""Python kernel: libraries, displays, errors, interruption."""
 import os
 from common import *
 

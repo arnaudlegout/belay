@@ -1,5 +1,5 @@
-// Le petit shell du terminal : il lit une ligne et agit sur les fichiers de la formation, sans démarrer Python.
-// Tout ce qui s'affiche est en anglais, comme dans un vrai terminal. « python », « ipython » et « pip » sont dans app/terminal.js. Ce n'est pas un vrai shell Linux : ce qui manque est refusé avec un message clair.
+// The small shell of the terminal: it reads a line and acts on the course files, without starting Python.
+// Everything it displays is in English, as in a real terminal. "python", "ipython" and "pip" are in app/terminal.js. It is not a real Linux shell: what is missing is refused with a clear message.
 import {ROOT, placeOf, withParents} from './files.js'
 import {decodeText, isPlain} from './notebook.js'
 
@@ -10,7 +10,7 @@ const fail = text => {
 
 const OUTSIDE = path => `${path}: outside of ${ROOT}, which is all there is here`
 
-/** Nom de commande -> [options acceptées, arguments au moins, exemple]. */
+/** Command name -> [accepted options, minimum number of arguments, example]. */
 const USAGE = {
   ls: ['la', 0, 'ls [-l] [-a] [directory]'], dir: ['la', 0, 'dir [directory]'], tree: ['', 0, 'tree [directory]'], pwd: ['', 0, 'pwd'], cd: ['', 0, 'cd [directory]'],
   cat: ['', 1, 'cat file...'], head: ['n', 1, 'head [-n 10] file...'], tail: ['n', 1, 'tail [-n 10] file...'], wc: ['lwc', 1, 'wc [-l] [-w] [-c] file...'],
@@ -26,7 +26,7 @@ const ABOUT = {
 export const COMMANDS = [...new Set([...Object.keys(USAGE), 'python', 'ipython', 'pip', 'clear', 'history', 'help', 'exit'])].sort()
 export const help = () => Object.entries(ABOUT).map(([name, text]) => name.padEnd(15) + text).join('\n') + '\n\nCtrl+C stops a program, Ctrl+L clears the screen, ↑ recalls commands, Tab completes a name.\n'
 
-/** Découpe une ligne en mots : [{text, glob}] ; glob : les caractères, avec ceux qui servent de jokers, s'il y en a. */
+/** Splits a line into words: [{text, glob}]; glob: the characters, with those used as wildcards, if there are any. */
 export function parse(line) {
   const words = []
   let word = null, quote = null
@@ -46,7 +46,7 @@ export function parse(line) {
   return words.map(chars => ({text: chars.map(x => x.c).join(''), glob: chars.some(x => x.joker && x.c !== ']') ? chars : null}))
 }
 
-/** Comme le ferait un utilisateur : entre guillemets s'il le faut. */
+/** As a user would: between quotes if needed. */
 export const quoted = name => (/[^\p{L}\p{N}_.\/~+:@%,=-]/u.test(name) ? `"${name.replace(/["\\]/g, '\\$&')}"` : name)
 const parentOf = path => path.slice(0, path.lastIndexOf('/'))
 const baseOf = path => path.slice(path.lastIndexOf('/') + 1)
@@ -54,14 +54,14 @@ const byName = new Intl.Collator('fr', {numeric: true}).compare
 const folderOf = path => path.slice(ROOT.length + 1) || null
 const blue = text => `\x1b[1;34m${text}\x1b[0m`
 
-/** En colonnes, comme ls. names : [[texte, affichage]] */
+/** In columns, like ls. names: [[text, display]] */
 function columns(names) {
   const width = Math.max(...names.map(([t]) => t.length)) + 2, count = Math.max(1, Math.floor(80 / width)), rows = Math.ceil(names.length / count)
   return Array.from({length: rows}, (_, r) => names.filter((_, k) => k % rows === r).map(([t, shown]) => shown + ' '.repeat(width - t.length)).join('').trimEnd()).join('\n') + '\n'
 }
 
 export class Shell {
-  /** @param tree FileTree ; home() : répertoire du fichier ; confirm(question) : promet la réponse tapée, ou null si Ctrl+C */
+  /** @param tree FileTree; home(): folder of the file; confirm(question): promises the typed answer, or null on Ctrl+C */
   constructor({tree, home, confirm}) {
     Object.assign(this, {tree, home, confirm})
     this.place = null
@@ -69,7 +69,7 @@ export class Shell {
 
   files = () => new Map(this.tree.documents().map(x => [x.path, x]))
   dirs = files => new Set([ROOT, this.home(), ...withParents([...this.tree.folders(), ...[...(files ?? this.files()).keys()].map(p => placeOf(p).folder ?? '')]).map(name => `${ROOT}/${name}`)])
-  /** Répertoire courant ; celui du fichier s'il a été renommé ou supprimé. */
+  /** Current folder; that of the file if it has been renamed or deleted. */
   get cwd() {
     if (this.place && !this.dirs().has(this.place)) this.place = null
     return this.place ?? this.home()
@@ -85,7 +85,7 @@ export class Shell {
     return '/' + from.join('/')
   }
 
-  /** Chemin à écrire pour désigner ce fichier depuis le répertoire courant. */
+  /** Path to write to refer to this file from the current folder. */
   relative(path) {
     const from = this.cwd.split('/'), to = path.split('/')
     while (from.length && to.length > 1 && from[0] === to[0]) from.shift(), to.shift()
@@ -97,7 +97,7 @@ export class Shell {
     return [...[...dirs].filter(inside).map(path => ({path, name: baseOf(path), dir: true})), ...[...files].filter(([p]) => inside(p)).map(([path, file]) => ({path, name: baseOf(path), file}))].sort((a, b) => byName(a.name, b.name))
   }
 
-  /** Remplace « *.csv » par les noms qui correspondent ; laissé tel quel s'il n'y en a pas. */
+  /** Replaces "*.csv" by the matching names; left as it is if there are none. */
   expand({text, glob}) {
     if (!glob) return [text]
     const files = this.files(), dirs = this.dirs(files), segments = [[]]
@@ -124,7 +124,7 @@ export class Shell {
     return real.length ? real : [text]
   }
 
-  /** Sépare les options des arguments, et refuse celles qui n'existent pas ici. */
+  /** Separates options from arguments, and refuses those that do not exist here. */
   options(name, words) {
     const [allowed, least, usage] = USAGE[name], flags = new Set(), args = []
     let count = 10, plain = false
@@ -146,7 +146,7 @@ export class Shell {
     return {flags, args, count}
   }
 
-  /** out(texte), err(texte) : sorties. Rend 0 si tout s'est bien passé. */
+  /** out(text), err(text): outputs. Returns 0 if all went well. */
   async execute(words, out, err) {
     const name = words[0].text
     if (!Object.hasOwn(USAGE, name)) {
@@ -164,14 +164,14 @@ export class Shell {
       }
     }
     await each([null], async () => {
-      await this.tree.saving // ce qu'un programme vient d'écrire
+      await this.tree.saving // what a program has just written
       const {flags, args, count} = this.options(name, words.slice(1))
       await this['do_' + (name === 'dir' ? 'ls' : name)]({flags, args, count, out, each, err})
     })
     return status
   }
 
-  /** Le fichier que désigne ce chemin ; verb : « cannot stat » pour cp et mv, comme sous Linux. */
+  /** The file this path refers to; verb: "cannot stat" for cp and mv, as on Linux. */
   entry(path, files = this.files(), verb = '') {
     const real = this.resolve(path)
     if (files.has(real)) return files.get(real)
@@ -262,7 +262,7 @@ export class Shell {
     })
   }
 
-  /** Chemin d'un nouveau fichier ou répertoire : dans la formation, et dans un répertoire qui existe. */
+  /** Path of a new file or folder: inside the course, and in a folder that exists. */
   fresh(path, dirs) {
     const real = this.resolve(path)
     if (!real.startsWith(ROOT + '/')) fail(OUTSIDE(path))
@@ -286,7 +286,7 @@ export class Shell {
 
   write = (path, bytes) => this.tree.save({files: [{path, bytes}], removed: []}, new Map())
 
-  /** Où va la source : dans la destination si c'est un répertoire, sinon à sa place. */
+  /** Where the source goes: into the destination if it is a folder, otherwise in its place. */
   target(source, to, dirs) {
     const real = this.resolve(to)
     return this.fresh(dirs.has(real) ? `${real}/${baseOf(this.resolve(source))}` : real, dirs)
@@ -338,7 +338,7 @@ export class Shell {
       if (dirs.has(target)) fail(`cannot overwrite directory '${baseOf(target)}' with a file`)
       this.replaceable(target, files)
       if (old && !old.free) this.guard(old, baseOf(target))
-      if (kind(from) !== kind(target)) { // il change d'éditeur : c'est un autre document
+      if (kind(from) !== kind(target)) { // it changes editor: it is another document
         this.guard(file, source)
         await this.write(target, await this.bytes(source))
         return this.tree.remove([file.file])
@@ -349,7 +349,7 @@ export class Shell {
     })
   }
 
-  /** Ce que les autres ont, ou ce qui tourne, ne s'efface pas d'ici. */
+  /** What others have, or what is running, cannot be erased from here. */
   guard({free, path}, name) {
     if (!free) fail(path === this.self?.() ? `'${name}' is the file of this terminal: delete it from its ⋯ menu` : `'${name}' is protected: it is shared, or running`)
   }
@@ -377,7 +377,7 @@ export class Shell {
     if (inside.length) await this.tree.remove(inside.map(x => x.file))
   })
 
-  /** Tab : ce qui peut remplacer le dernier mot de la ligne. {from, options} */
+  /** Tab: what can replace the last word of the line. {from, options} */
   complete(line) {
     const typed = /(?:"[^"]*"?|'[^']*'?|\\.|[^\s"'\\])*$/.exec(line)[0], from = line.length - typed.length, word = typed.replace(/\\(.)/g, '$1').replace(/["']/g, '')
     if (!line.slice(0, from).trim()) return {from, options: COMMANDS.filter(c => c.startsWith(word)).map(c => c + ' ')}

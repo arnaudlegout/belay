@@ -1,18 +1,18 @@
-// Enregistrement des documents dans IndexedDB, sans perdre la dernière frappe.
-// IndexedDB écrit en différé, et le navigateur abandonne les écritures en attente quand la page se ferme.
-// On note donc au départ les dernières modifications dans localStorage, qui écrit aussitôt ;
-// elles sont rejouées à l'ouverture. Yjs ignore celles qui étaient déjà enregistrées.
+// Saves the documents in IndexedDB, without losing the last keystroke.
+// IndexedDB writes later on, and the browser drops the pending writes when the page closes.
+// So on leaving we note the last changes in localStorage, which writes at once;
+// they are replayed on opening. Yjs ignores those that were already saved.
 import {Y, IndexeddbPersistence} from '../vendor/belay-vendor.js'
 
 const PREFIX = 'belay:pending:'
-const MAX_NOTED = 300_000 // octets : plus gros, c'est un import, déjà confié à IndexedDB ; le noter remplirait localStorage
-const WINDOW = 5000 // ms : bien plus que le temps d'écriture d'IndexedDB
-/** Documents ouverts, par nom. */
+const MAX_NOTED = 300_000 // bytes: larger means an import, already handed over to IndexedDB; noting it would fill localStorage
+const WINDOW = 5000 // ms: much more than IndexedDB takes to write
+/** Open documents, by name. */
 export const opened = new Map()
 const watchers = new Set()
-/** f(nom, effacé) est appelée à chaque modification d'un document, et quand il est effacé. */
+/** f(name, erased) is called at each change of a document, and when it is erased. */
 export const watch = f => watchers.add(f)
-const recent = new Map() // nom -> [{at, update}]
+const recent = new Map() // name -> [{at, update}]
 
 const fresh = list => list.filter(u => u.at > Date.now() - WINDOW)
 
@@ -29,7 +29,7 @@ function flush() {
     try {
       localStorage[PREFIX + name] = encode(Y.mergeUpdates(updates))
     } catch (e) {
-      console.warn('dernières modifications non notées', name, e) // trop volumineux pour localStorage
+      console.warn('last changes not written down', name, e) // too large for localStorage
     }
   }
 }
@@ -60,7 +60,7 @@ export async function openStore(name) {
   }}
 }
 
-/** Oublie les modifications notées des documents dont le nom commence ainsi. */
+/** Forgets the noted changes of the documents whose name starts like this. */
 export function forgetPending(prefix) {
   for (const key of Object.keys(localStorage)) if (key.startsWith(PREFIX + prefix)) localStorage.removeItem(key)
 }

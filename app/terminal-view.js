@@ -1,4 +1,4 @@
-// Le terminal à l'écran, tout en anglais : ce qui a été tapé et affiché, puis la ligne de saisie, sous l'éditeur d'un fichier Python.
+// The terminal on screen, all in English: what was typed and displayed, then the input line, under the editor of a Python file.
 import {EditorState, EditorView, Prec, autocompletion, basicSetup, completionStatus, indentUnit, keymap, python, startCompletion} from '../vendor/belay-vendor.js'
 import {codeAssistant} from './complete.js'
 import {h} from './dom.js'
@@ -8,10 +8,10 @@ import {icon, iconButton} from './ui.js'
 
 const HEIGHT = 'belay:terminal-height', FOLDED = 'belay:terminal'
 const LOWEST = 110
-const DIRECTORY = /\/"?$/ // un répertoire proposé par Tab : la suite du chemin reste à taper
+const DIRECTORY = /\/"?$/ // a folder suggested by Tab: the rest of the path is still to be typed
 
 export class TerminalView {
-  /** @param controls {run(ligne), interrupt(), restart(), answer(id, texte), ask(question), files()} ; sans eux, on ne fait que regarder */
+  /** @param controls {run(line), interrupt(), restart(), answer(id, text), ask(question), files()}; without them, one can only watch */
   constructor(doc, {readOnly = false, controls}) {
     Object.assign(this, {entries: entriesOf(doc), shared: shellOf(doc), controls: readOnly ? null : controls})
     this.rows = new Map() // Y.Map -> {el, draw}
@@ -38,7 +38,7 @@ export class TerminalView {
     requestAnimationFrame(() => this.toEnd())
   }
 
-  // --- hauteur, repli ---
+  // --- height, folding ---
   resizer() {
     const root = document.documentElement
     const apply = height => root.style.setProperty('--terminal', Math.round(Math.max(LOWEST, Math.min(height, innerHeight * .7))) + 'px')
@@ -81,7 +81,7 @@ export class TerminalView {
     this.screen.scrollTop = this.screen.scrollHeight
   }
 
-  // --- affichage ---
+  // --- display ---
   draw() {
     const atEnd = this.screen.scrollHeight - this.screen.scrollTop - this.screen.clientHeight < 40
     const wanted = this.entries.toArray()
@@ -112,12 +112,12 @@ export class TerminalView {
     const next = entry.get('mode') === 'ipython' ? '...: '.padStart(prompt.length) : '... '
     const lines = entry.get('input').split('\n').map((text, k) => h('div', {}, h('span', {className: 'ps'}, k ? next : prompt), text))
     let shown = []
-    // Un vrai terminal n'affiche que du texte : un tableau y reste un tableau de texte. Les figures sont la seule exception.
+    // A real terminal only displays text: a table stays a text table. Figures are the only exception.
     const render = o => {
       const image = o.data && Object.keys(o.data).some(type => type.startsWith('image/'))
       const el = renderOutput(image || !o.data ? o.output_type === 'stream' ? {...o, text: o.text.replace(/[^\n]*\r(?=[^\n])/g, '')} : o : {...o, data: {'text/plain': o.data['text/plain']}})
       if (o.output_type === 'execute_result' && !image) el.prepend(h('span', {className: 'ps'}, prompt.replace('In ', 'Out')), /\n/.test(o.data['text/plain']) ? '\n' : '')
-      el.addEventListener('load', () => this.toEnd()) // une figure prend sa hauteur après coup
+      el.addEventListener('load', () => this.toEnd()) // a figure gets its height later on
       return el
     }
     return {
@@ -133,8 +133,8 @@ export class TerminalView {
     }
   }
 
-  // --- saisie ---
-  /** Un éditeur d'une ligne, ou plus pour un bloc Python ; refait quand on ouvre ou ferme un interpréteur. */
+  // --- input ---
+  /** An editor of one line, or more for a Python block; rebuilt when an interpreter opens or closes. */
   edit(mode) {
     if (!this.controls || this.editor && this.edited === mode) return
     const focused = this.editor?.hasFocus, code = mode !== 'shell'
@@ -159,10 +159,10 @@ export class TerminalView {
     if (focused) this.editor.focus()
   }
 
-  /** Ce qu'on a tapé depuis l'ouverture de l'interpréteur, pour la complétion. */
+  /** What has been typed since the interpreter was opened, for completion. */
   before() {
     const list = this.entries.toArray()
-    return list.slice(list.findLastIndex(e => e.get('mode') === 'shell') + 1).filter(e => !e.get('error')).map(e => e.get('input')) // une ligne mal écrite fausserait l'analyse
+    return list.slice(list.findLastIndex(e => e.get('mode') === 'shell') + 1).filter(e => !e.get('error')).map(e => e.get('input')) // a badly written line would mislead the analysis
   }
 
   get text() {
@@ -182,7 +182,7 @@ export class TerminalView {
 
   async submit(view, text) {
     if (this.mode !== 'shell' && text.trim()) {
-      // Python dit si le bloc est fini ; sinon, la suite se tape à la ligne.
+      // Python says whether the block is finished; if not, typing goes on on the next line.
       this.checking = true
       const [status, indent] = (await this.controls.ask({check: text})) ?? ['complete']
       this.checking = false
@@ -193,17 +193,17 @@ export class TerminalView {
     this.send(text)
   }
 
-  /** Lance une ligne, ou RUN_FILE. */
+  /** Runs a line, or RUN_FILE. */
   send(line) {
     if (this.running) return
     this.past = null
-    this.ranHere = true // si le programme appelle input(), la saisie prendra le focus
+    this.ranHere = true // if the program calls input(), the input line will get the focus
     if (this.folded) this.fold(false)
     this.controls.run(line)
     this.toEnd()
   }
 
-  /** ↑ et ↓ : commandes précédentes, du shell ou de l'interpréteur. */
+  /** ↑ and ↓: previous commands, of the shell or of the interpreter. */
   recall(view, step) {
     const {state} = view, line = state.doc.lineAt(state.selection.main.head).number
     if (completionStatus(state) === 'active' || this.running || step < 0 && line > 1 || step > 0 && line < state.doc.lines) return false
@@ -217,7 +217,7 @@ export class TerminalView {
     return true
   }
 
-  /** Tab : complète autant que possible, puis propose une liste. */
+  /** Tab: completes as much as possible, then offers a list. */
   complete(view) {
     if (completionStatus(view.state) === 'active' || this.running) return false
     const {text} = this, {head} = view.state.selection.main, line = text.slice(0, head)
@@ -236,12 +236,12 @@ export class TerminalView {
     if (!this.controls || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
     const key = e.key.toLowerCase()
     const act = {
-      // Avec du texte sélectionné, Ctrl+C copie.
+      // With some text selected, Ctrl+C copies.
       c: () => e.ctrlKey && getSelection().isCollapsed && this.editor.state.selection.main.empty && (() => (this.running ? this.controls.interrupt() : this.write(''))),
       l: () => () => this.erase(),
       d: () => () => this.mode !== 'shell' && !this.running && !this.text && this.send('exit')
     }[key]?.()
-    if (key === 'f') return e.stopPropagation() // la recherche du navigateur, pas celle de l'éditeur
+    if (key === 'f') return e.stopPropagation() // the browser's search, not the editor's
     if (!act) return
     e.preventDefault()
     e.stopPropagation()

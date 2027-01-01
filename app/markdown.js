@@ -1,14 +1,14 @@
-// Cellules de texte : Markdown, LaTeX (KaTeX) et le HTML courant des notebooks, sans rien d'exécutable.
+// Text cells: Markdown, LaTeX (KaTeX) and the usual HTML of notebooks, with nothing executable.
 import {DOMPurify, katex, marked} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
 
-// Le code et les \$ sont reconnus d'abord, pour ne pas y chercher de formules.
+// Code and \$ are recognised first, so as not to look for formulas inside them.
 const MATH = /(```[\s\S]*?```|~~~[\s\S]*?~~~|(`+)(?!`)[\s\S]*?[^`]\2(?!`)|\\\$)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|(\\begin\{([a-zA-Z]+\*?)\}[\s\S]*?\\end\{\6\})|\$(?!\s)((?:\\[\s\S]|(?!\n\s*\n)[^$\\])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\)/g
 
 const SAFE_STYLE = ['color', 'background-color', 'text-align', 'font-size', 'font-weight', 'font-style', 'width', 'height', 'max-width',
   'padding', 'margin', 'margin-left', 'margin-right', 'border', 'border-left', 'border-radius', 'float', 'vertical-align', 'display']
 
-/** Garde la mise en forme simple ; ni image distante, ni élément posé par-dessus la page. */
+/** Keeps simple formatting; no remote image, no element laid over the page. */
 function restrict(el) {
   const kept = SAFE_STYLE.map(p => [p, el.style.getPropertyValue(p)])
     .filter(([p, v]) => v && !/url\(|var\(/i.test(v) && !/^-|\s-/.test(p.startsWith('margin') ? v : ''))
@@ -38,7 +38,7 @@ export function markdown(source, attachments) {
   for (const a of el.querySelectorAll('a[href]')) {
     const href = a.getAttribute('href')
     if (href.startsWith('#')) a.addEventListener('click', e => {
-      // Sommaire interne : l'adresse de la page désigne la formation, elle ne doit pas changer.
+      // Internal table of contents: the page address identifies the course, it must not change.
       e.preventDefault()
       const wanted = decodeURIComponent(href.slice(1)).toLowerCase()
       const titles = [...(a.closest('.cells')?.querySelectorAll('h1,h2,h3,h4,h5,h6') ?? [])]

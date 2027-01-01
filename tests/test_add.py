@@ -1,4 +1,4 @@
-"""Bouton « Ajouter » : même place et même menu chez le formateur et l'apprenant ; fichiers Python et texte distribués, montrés, ajoutés par l'apprenant."""
+""""Add" button: same place and same menu for the trainer and the learner; Python and text files distributed, shown, added by the learner."""
 import os, tempfile
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -17,14 +17,14 @@ with site() as (browser, url):
     prof.get_by_role("button", name="Accepter").click(timeout=45_000); alice.locator(".item", has_text="mon_notebook").wait_for(timeout=20_000); side(alice, "Mes notebooks")
     plus = lambda p: p.get_by_role("button", name="Ajouter", exact=True)
     def menu(p): plus(p).click(); return p.locator(".menu button").evaluate_all("l => l.map(b => [b.ariaLabel, b.querySelector('.mark').className, b.querySelector('code')?.textContent ?? ''])")
-    place = lambda p: p.evaluate("(() => { const [t, b] = ['.side-tabs', '.panel:not([hidden]) .add'].map(s => document.querySelector(s).getBoundingClientRect()); return [b.x, b.y - t.y, b.width, b.height] })()")  # sous les onglets : le formateur peut avoir un bandeau en haut
+    place = lambda p: p.evaluate("(() => { const [t, b] = ['.side-tabs', '.panel:not([hidden]) .add'].map(s => document.querySelector(s).getBoundingClientRect()); return [b.x, b.y - t.y, b.width, b.height] })()")  # under the tabs: the trainer may have a banner at the top
     a, b = place(prof), place(alice); check("Même place, même taille", a == b, (a, b))
     a, b = menu(prof), menu(alice); check("Même menu", a == b and len(a) == 6, (a, b)); check("Un pictogramme par type", len({m for _, m, _ in a}) == 6, a)
     if SHOTS: prof.screenshot(path=f"{SHOTS}/add-prof.png"); alice.screenshot(path=f"{SHOTS}/add-alice.png")
     for p in (prof, alice): p.keyboard.press("Escape")
     step("menus")
 
-    # Import par le formateur, distribution d'un notebook avec les fichiers Python dont il a besoin
+    # Import by the trainer, distribution of a notebook with the Python files it needs
     choose_dir(prof, root); act(prof, "Exos", "Importer un répertoire ici…"); expect(prof.locator(".notice")).to_contain_text("5 fichiers ajoutés", timeout=10_000)
     prof.get_by_role("button", name="Distribuer, ").click(); on = lambda: prof.locator(".checklist label.member:has(input:checked:not(:disabled)) .label, .checklist label:not(.group):has(input:checked:not(:disabled)) .label").all_inner_texts()
     prof.locator(".checklist label:not(.group)").get_by_text("nb", exact=True).click(); check("Cocher un notebook ne coche que lui", on() == ["nb"], on()); [prof.locator(".checklist label:not(.group)").get_by_text(t, exact=True).click() for t in ("outils.py", "__init__.py", "calc.py", "d.csv")]; check("Puis ce que l'on choisit", set(on()) == {"nb", "outils.py", "__init__.py", "calc.py", "d.csv"}, on()); prof.get_by_role("button", name="Envoyer").click()
@@ -32,7 +32,7 @@ with site() as (browser, url):
     alice.locator(".item .label").get_by_text("calc.py", exact=True).wait_for(timeout=15_000); go(alice, "nb"); run(alice, 0); done(alice, 0, 90_000); got = cell(alice, 0).locator(".outputs").inner_text().strip(); check("Modules distribués importés chez l'apprenant", got == "11", got)
     go(alice, "outils.py"); alice.locator(".script .cm-content").click(); alice.keyboard.press("Control+End"); alice.keyboard.insert_text("00"); alice.keyboard.press("Escape"); go(alice, "nb"); run(alice, 0); alice.wait_for_timeout(200); done(alice, 0); got = cell(alice, 0).locator(".outputs").inner_text().strip(); check("Module modifié par l'apprenant", got == "110", got); step("distribution")
 
-    # Ajouts de l'apprenant
+    # The learner's additions
     def add(kind, name=None, where=None, inside=None):
         if where: alice.get_by_role("button", name=f"Actions : {where}", exact=True).click(); alice.get_by_role("menuitem", name=f"Nouveau {kind} ici…").click()
         else: plus(alice).click(); alice.get_by_role("menuitem", name=f"Nouveau {kind}…").click()
@@ -49,7 +49,7 @@ with site() as (browser, url):
     side(prof, "Apprenants"); prof.locator(".learner .item", has_text="essai.py").click(); expect(printed(prof)).to_have_text("à retenir", timeout=10_000); prof.locator(".script .cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.insert_text("\nprint('du prof')"); prof.get_by_role("button", name=PLAY).click()
     expect(printed(alice)).to_contain_text("du prof", timeout=15_000); step("fichier Python de l'apprenant vu, modifié et exécuté par le formateur")
 
-    # Choix du répertoire : celui du fichier ouvert d'abord, et la racine pour le formateur
+    # Choice of the folder: that of the open file first, and the root for the trainer
     radios = lambda p: p.locator(".places .label").all_inner_texts(); ticked = lambda p: p.locator(".places label:has(:checked) .label").inner_text()
     def choose(p, kind): plus(p).click(); p.get_by_role("menuitem", name=f"{kind}…").click(); p.locator(".places").wait_for()
     side(prof, "Notebooks"); go(prof, "notebook_prof"); choose(prof, "Nouveau fichier Python"); check("Répertoires du formateur", radios(prof) == ["EspaceProf", "EspaceFormation", "Exos", "Exos/data", "Exos/pkg", "Racine"] and ticked(prof) == "EspaceProf", (radios(prof), ticked(prof)))
@@ -64,16 +64,16 @@ with site() as (browser, url):
     alice.locator("dialog input").first.press("Escape"); choose(alice, "Nouveau fichier Python")
     alice.locator(".places label", has_text="brouillons").click(); check("Le nom proposé suit le répertoire", alice.locator("dialog input").first.input_value() == "script2.py", alice.locator("dialog input").first.input_value()); alice.get_by_role("button", name="Créer", exact=True).click(); expect(folder("EspaceFormation/brouillons").locator(".label")).to_have_text(["script.py", "script2.py"]); step("choix du répertoire")
 
-    # Import par l'apprenant : rien n'est écrasé
+    # Import by the learner: nothing is overwritten
     write("outils.py", b"v = 2")
     for _ in range(2): choose_dir(alice, root); plus(alice).click(); alice.get_by_role("menuitem", name="Importer un répertoire…").click(); folder("TP/data").locator(".item", has_text="d.csv").wait_for(timeout=10_000); alice.wait_for_timeout(300)
     check("Réimporter à l'identique n'ajoute rien", folder("TP").locator(".label").all_inner_texts() == ["nb", "outils.py"], folder("TP").locator(".label").all_inner_texts())
     write("outils.py", b"v = 3"); choose_dir(alice, root); plus(alice).click(); alice.get_by_role("menuitem", name="Importer un répertoire…").click(); expect(folder("TP").locator(".label")).to_have_text(["nb", "outils.py", "outils (2).py"])
-    # Le formateur distribue un fichier qui porte le nom d'un des siens
+    # The trainer distributes a file with the name of one of hers
     side(prof, "Notebooks"); prof.get_by_role("button", name="Actions : EspaceFormation", exact=True).click(); prof.get_by_role("menuitem", name="Nouveau fichier Python ici…").click(); prof.locator("dialog input").fill("essai"); prof.get_by_role("button", name="Créer", exact=True).click(); expect(prof.locator(".nb-head h2")).to_have_text("essai.py"); act(prof, "essai.py", "Distribuer")
     if prof.locator("dialog").count(): prof.get_by_role("button", name="Envoyer").click()
     expect(folder("EspaceFormation").locator(".label").get_by_text("essai (2).py", exact=True)).to_be_visible(timeout=10_000); expect(folder("EspaceFormation").locator(".label").get_by_text("essai.py", exact=True)).to_be_visible(); print("ok  Deux fichiers du même nom : les deux restent")
-    # En direct, renommage du répertoire, rechargement
+    # Live, renaming of the folder, reload
     act(prof, "essai.py", "Montrer en direct"); prof.locator(".script .cm-content").click(); prof.keyboard.insert_text("direct = 1"); side(alice, "Formateur"); alice.locator("#panel-live .item", has_text="essai.py").click(); expect(alice.locator(".script .cm-content")).to_contain_text("direct = 1", timeout=10_000); check("En direct : lecture seule", alice.get_by_role("button", name=PLAY).count() == 0)
     act(prof, "EspaceFormation", "Renommer (F2)"); prof.locator(".rename").fill("Atelier"); prof.keyboard.press("Enter"); act(prof, "Exos", "Renommer (F2)"); prof.locator(".rename").fill("Exercices"); prof.keyboard.press("Enter"); side(alice, "Mes notebooks"); expect(folder("Atelier/brouillons").locator(".label")).to_have_text(["script.py", "script2.py"], timeout=10_000); expect(folder("Exercices").locator(".label").get_by_text("perso.py", exact=True)).to_be_visible(); expect(folder("Exos")).to_have_count(0)
     alice.reload(); expect(folder("TP").locator(".label")).to_have_text(["nb", "outils.py", "outils (2).py"], timeout=15_000); expect(folder("TP/data").locator(".item", has_text="d.csv")).to_have_count(1); step("rien de perdu après renommage et rechargement")

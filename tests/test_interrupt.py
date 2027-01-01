@@ -1,4 +1,4 @@
-"""Arrêter le calcul, y compris juste après le lancement de la cellule."""
+"""Stop the computation, including right after the cell was started."""
 from common import *
 DELAYS = [0, 5, 15, 30, 60, 120, 300, 800]
 failures = []

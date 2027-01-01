@@ -1,11 +1,12 @@
-// Fichiers .csv et .tsv dans l'éditeur : une couleur par colonne, l'en-tête en gras, et le nom de la colonne au survol.
+// .csv and .tsv files in the editor: one colour per column, the header in bold, and the column name on hover.
+import {t} from './lang.js'
 import {Decoration, EditorView, ViewPlugin} from '../vendor/belay-vendor.js'
 
 const COLORS = 6
-const MAX_LINE = 20_000 // caractères colorés par ligne
+const MAX_LINE = 20_000 // coloured characters per line
 export const isCsv = name => /\.(csv|tsv)$/i.test(name ?? '')
 
-/** Champs d'une ligne : [{from, to}], sans les séparateurs ; un séparateur entre guillemets n'en est pas un. */
+/** Fields of a line: [{from, to}], without the separators; a separator between quotes is not one. */
 function fieldsOf(line, separator) {
   const fields = []
   let from = 0, quoted = false
@@ -16,7 +17,7 @@ function fieldsOf(line, separator) {
   return [...fields, {from, to: line.length}]
 }
 
-/** Celui qui coupe le plus de lignes en un même nombre de champs que la première. */
+/** The one that splits the most lines into the same number of fields as the first. */
 function separatorOf(doc) {
   const lines = doc.sliceString(0, 5000).split('\n').slice(0, 20).filter(Boolean)
   let best = ',', score = 0
@@ -31,7 +32,7 @@ function separatorOf(doc) {
 function decorate(view) {
   const {doc} = view.state, separator = separatorOf(doc), ranges = [Decoration.line({class: 'csv-head'}).range(0)], marks = []
   const head = doc.line(1).text.slice(0, MAX_LINE), names = fieldsOf(head, separator).map(f => head.slice(f.from, f.to).replace(/^"|"$/g, ''))
-  const mark = k => (marks[k] ??= Decoration.mark({class: 'csv-' + (k % COLORS), attributes: {title: names[k] ?? `Colonne ${k + 1}`}}))
+  const mark = k => (marks[k] ??= Decoration.mark({class: 'csv-' + (k % COLORS), attributes: {title: names[k] ?? String(t(`Colonne ${k + 1}`, `Column ${k + 1}`))}}))
   let last = 0
   for (const {from, to} of view.visibleRanges) {
     for (let line = doc.lineAt(from); ; line = doc.line(line.number + 1)) {

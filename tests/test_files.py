@@ -1,4 +1,4 @@
-"""Fichiers, système de fichiers de Python, commandes « ! » et input()."""
+"""Files, Python's file system, "!" commands and input()."""
 import os, tempfile
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -16,10 +16,10 @@ with site() as (browser, url):
     choose_dir(prof, root)
     prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
     expect(prof.locator(".notice")).to_contain_text("7 fichiers ajoutés", timeout=10_000)
-    top = root.name; got = prof.locator(".folder-name .label").all_inner_texts(); assert got == [top, top + "/binaires", top + "/data", top + "/images", top + "/images/brut"], got  # tous, même vides ou sans texte
+    top = root.name; got = prof.locator(".folder-name .label").all_inner_texts(); assert got == [top, top + "/binaires", top + "/data", top + "/images", top + "/images/brut"], got  # all of them, even empty or without text
     prof.get_by_role("button", name="Distribuer, rien de distribué").click(); box = lambda t: prof.locator(".checklist label", has_text=t).locator("input"); send = prof.get_by_role("button", name="Envoyer")
-    assert prof.locator(".checklist input:checked").count() == 0 and send.is_disabled()  # rien n'est coché d'avance
-    box("TP").check(); assert prof.locator(".checklist input:checked").count() == 1, prof.locator(".checklist label:has(:checked)").all_inner_texts()  # cocher un fichier n'en coche aucun autre
+    assert prof.locator(".checklist input:checked").count() == 0 and send.is_disabled()  # nothing is ticked beforehand
+    box("TP").check(); assert prof.locator(".checklist input:checked").count() == 1, prof.locator(".checklist label:has(:checked)").all_inner_texts()  # ticking a file never ticks another one
     prof.get_by_label("Tout sélectionner").check(); box("solution.csv").uncheck(); box("seul.bin").uncheck(); expect(prof.locator(".check-all small")).to_have_text("5 sur 7")
     prof.get_by_role("button", name="Envoyer").click(); prof.get_by_role("button", name="Distribuer, 5 fichiers distribués", exact=True).wait_for()
     alice = new_page(browser, "Alice", problems)
@@ -45,7 +45,7 @@ with site() as (browser, url):
     def secret():
         f = cell(alice, 8).locator(".prompt input[type=password]"); f.wait_for(); f.fill("abcd"); f.press("Enter")
     go(8, "4", secret); assert "abcd" not in out(alice, 8)
-    # Le prof répond à la place d'Alice
+    # The trainer answers in Alice's place
     alice.locator(".cells .cell").nth(3).locator(".run").click()
     side(prof, "Apprenants"); prof.locator(".learner .item", has_text="TP").click()
     field = cell(prof, 3).locator(".prompt input"); field.wait_for(timeout=10_000)
@@ -55,7 +55,7 @@ with site() as (browser, url):
     run(alice, 9); cell(alice, 9).locator(".prompt input").wait_for(); alice.get_by_role("button", name="Arrêter le calcul").click()
     expect(cell(alice, 9).locator(".error-output")).to_contain_text("KeyboardInterrupt"); expect(cell(alice, 9).locator(".prompt input")).to_have_count(0)
     step("input() interruptible")
-    # Fichier créé : visible dans un autre notebook et après rechargement
+    # Created file: visible in another notebook and after a reload
     alice.reload(); alice.locator(".item", has_text="Autre").click(); run(alice, 0); done(alice, 0, 40_000)
     print(repr(out(alice, 0))); assert "resultat.csv" in out(alice, 0) and out(alice, 0).endswith("z"); step("fichier créé conservé et partagé entre notebooks")
     if SHOTS: alice.screenshot(path=f"{SHOTS}/alice-files.png")

@@ -1,4 +1,4 @@
-# IPython relié à la page, pour les notebooks et la commande « ipython » du terminal ; commandes de fichiers usuelles. Suite de base.py.
+# IPython linked to the page, for the notebooks and the terminal's "ipython" command; usual file commands. Follows base.py.
 import base64, glob, io, os, shlex, shutil, sys, time
 os.environ["MPLBACKEND"] = "module://matplotlib_inline.backend_inline"
 
@@ -28,7 +28,7 @@ class _Hook(DisplayHook):
         _emit("execute_result", data=_bundle(format_dict))
     def finish_displayhook(self): pass
 
-# --- commandes « ! » : le navigateur n'a pas de shell, on fournit les plus courantes ---
+# --- "!" commands: the browser has no shell, we provide the most common ones ---
 def _mode(path):
     import stat
     return stat.filemode(os.stat(path).st_mode)
@@ -88,7 +88,7 @@ def _tree(args, flags, out):
             for n in sorted(files):
                 print("  " * (depth + 1) + n, file=out)
 
-_careful = False  # dans le terminal, rm demande confirmation ; rm -f, jamais
+_careful = False  # in the terminal, rm asks for confirmation; rm -f, never
 
 def _rm(args, flags, out):
     for path in args:
@@ -123,7 +123,7 @@ _COMMANDS = {
 }
 
 def _command(line, out):
-    """Exécute une commande simple ; rend le code de sortie."""
+    """Runs a simple command; returns the exit code."""
     try:
         words = shlex.split(line)
         if not words:
@@ -147,7 +147,7 @@ def _command(line, out):
             elif len(w) > 1 and w[0] == "-" and name != "echo":
                 flags |= set(w[1:])
             else:
-                # Le motif de grep n'est pas un nom de fichier.
+                # The pattern of grep is not a file name.
                 matches = sorted(glob.glob(w)) if any(c in w for c in "*?[") and not (name == "grep" and not args) else []
                 args += matches or [os.path.expanduser(w)]
             i += 1
@@ -205,12 +205,12 @@ _shell.input_transformers_cleanup.append(_pip_lines)
 _plain = _shell.transform_cell
 
 def _check(code):
-    """Entrée, dans le terminal : faut-il exécuter, ou aller à la ligne ?"""
+    """Enter, in the terminal: run, or go to the next line?"""
     status, indent = _shell.check_complete(code)
     return [status, len(indent or "")]
 
 def _open():
-    """Commande « ipython » du terminal."""
+    """The terminal's "ipython" command."""
     global _careful
     _careful = True
     from IPython.core.usage import default_banner

@@ -1,10 +1,10 @@
-"""Sans acceptation du formateur, le lien d'invitation ne donne rien : ni nom, ni liste, ni fichier."""
+"""Without the trainer's acceptance, the invitation link gives nothing: neither name, nor list, nor file."""
 import os
 from common import *
 SHOTS = os.environ.get("SHOTS")
 problems = []
 SECRETS = ["Formation secrète", "Cours confidentiel", "Exercice confidentiel", "donnees.csv", "contenu-secret"]
-# Tout ce qui sort de la page du formateur est noté dans window.sent : [sorte, destinataires, contenu]
+# Everything that leaves the trainer's page is noted in window.sent: [kind, recipients, content]
 def spy(route):
     r = route.fetch(); body = r.text()
     for action in ("control", "sync", "file"):
@@ -22,7 +22,7 @@ with site() as (browser, url):
     invite = prof.locator("[data-invite]").get_attribute("data-invite")
     mallory = new_page(browser, "Mallory", problems); asked = []; mallory.on("request", lambda r: asked.append(r.url)); mallory.goto(invite); mallory.get_by_label("Votre prénom").fill("Mallory"); mallory.get_by_role("button", name="Entrer").click()
     request = prof.locator(".request", has_text="Mallory"); request.wait_for(timeout=45_000); step("demande reçue, pas encore acceptée")
-    # Le formateur travaille pendant ce temps : frappe en direct, nouvelle distribution
+    # Meanwhile the trainer works: live typing, new distribution
     prof.locator(".own .item", has_text="Cours confidentiel").click(); cell(prof, 0).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("  # suite")
     prof.locator(".own .item", has_text="Exercice confidentiel").click(); cell(prof, 0).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("  # version 2")
     prof.locator(".own", has_text="Exercice confidentiel").locator("small", has_text="modifié").wait_for()
@@ -33,11 +33,11 @@ with site() as (browser, url):
     sent, found = nothing("avant acceptation"); assert not sent and not found
     if SHOTS: mallory.screenshot(path=f"{SHOTS}/waiting.png")
     mallory.reload(); prof.wait_for_timeout(4000); request.wait_for(timeout=45_000); sent, found = nothing("après rechargement"); assert not sent and not found
-    # Sa page ne montre qu'un message, et rien n'est téléchargé
-    expect(mallory.get_by_role("heading")).to_have_text("En attente d’acceptation"); assert mallory.locator("button, .sidebar, .top").count() == 0 and mallory.title() == "Belay"
+    # Her page only shows a message, and nothing is downloaded
+    expect(mallory.get_by_role("heading")).to_have_text("En attente d’acceptation"); assert mallory.locator("button:not(.language), .sidebar, .top").count() == 0 and mallory.title() == "Belay"
     outside = [u for u in asked if not u.startswith((url, "data:", "blob:"))]; assert not outside, outside[:3]; step("inconnu : page d'attente, rien reçu, rien téléchargé")
 
-    # Un second inconnu attend pendant que la première est acceptée : tout ne part que vers elle
+    # A second stranger waits while the first one is accepted: everything goes to her only
     oscar = new_page(browser, "Oscar", problems); oscar.goto(invite); oscar.get_by_label("Votre prénom").fill("Oscar"); oscar.get_by_role("button", name="Entrer").click()
     other = prof.locator(".request", has_text="Oscar"); other.wait_for(timeout=45_000); request.get_by_role("button", name="Accepter").click()
     expect(mallory.locator(".connection")).to_have_text("Relié au formateur", timeout=15_000); mallory.locator(".item", has_text="Exercice confidentiel").wait_for(timeout=10_000); expect(mallory.locator(".top h1")).to_have_text("Formation secrète")
@@ -49,12 +49,12 @@ with site() as (browser, url):
     extra = [s for s in prof.evaluate("window.sent")[before:] if s[1] != allowed]; assert [s[2] for s in extra] == ['{"t":"refused"}'], extra
     if SHOTS: oscar.screenshot(path=f"{SHOTS}/refused.png")
     step("acceptée : tout arrive ; refusé : le refus, et rien d'autre")
-    # Acceptée une fois, elle retrouve son espace sans nouvelle demande
+    # Accepted once, she finds her space again without a new request
     mallory.reload(); expect(mallory.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000); assert prof.locator(".request").count() == 0
     step("déjà acceptée : retour direct")
-    # Retirée, après confirmation : sa page se ferme, plus rien ne part vers elle, mais rien n'est effacé chez elle
+    # Removed, after confirmation: her page closes, nothing is sent to her any more, but nothing is erased on her side
     OWN = "async () => JSON.stringify((await indexedDB.databases()).map(d => d.name).filter(n => /own|live/.test(n)).sort())"; kept = mallory.evaluate(OWN); assert kept.count("belay/") == 2, kept
-    prof.evaluate("window.confirm = t => (window.asked = t, window.answer)"); side(prof, "Apprenants"); bin = prof.get_by_role("button", name="Retirer Mallory de la formation"); who = prof.locator(".learner", has_text="Mallory")
+    prof.evaluate("window.confirm = t => (window.asked = String(t), window.answer)"); side(prof, "Apprenants"); bin = prof.get_by_role("button", name="Retirer Mallory de la formation"); who = prof.locator(".learner", has_text="Mallory")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/trash.png")
     bin.click(); assert "Retirer Mallory de la formation ?" in prof.evaluate("window.asked"); assert who.count() == 1; expect(mallory.locator(".connection")).to_have_text("Relié au formateur")
     docs = "async () => (await indexedDB.databases()).filter(d => /\\/u\\//.test(d.name)).length"; prof.wait_for_timeout(500); assert prof.evaluate(docs) > 0
@@ -62,16 +62,16 @@ with site() as (browser, url):
     if SHOTS: mallory.screenshot(path=f"{SHOTS}/removed.png")
     side(prof, "Notebooks"); prof.locator(".own .item", has_text="Cours confidentiel").click(); cell(prof, 0).locator(".cm-content").click(); prof.keyboard.type("# après "); prof.wait_for_timeout(1500)
     sent = prof.evaluate("window.sent"); assert len(sent) == before and prof.evaluate(docs) == 0, sent[before:]; shown = mallory.content() + mallory.title(); assert not [s for s in SECRETS if s in shown] and mallory.evaluate(OWN) == kept
-    # La pastille rouge redemande l'accès, sans recharger ; rien ne part avant ce clic, même si le formateur recharge sa page
+    # The red pill asks for access again, without reloading; nothing is sent before this click, even if the trainer reloads their page
     again = mallory.get_by_role("button", name="Redemander l’accès"); expect(again).to_be_visible(); assert mallory.locator(".top h1").count() == 0
-    prof.reload(); prof.locator("#tab-learners").wait_for(); prof.wait_for_timeout(6000); assert prof.locator(".request").count() == 0  # ni elle, ni Oscar, déjà refusé
+    prof.reload(); prof.locator("#tab-learners").wait_for(); prof.wait_for_timeout(6000); assert prof.locator(".request").count() == 0  # neither her, nor Oscar, already refused
     again.click(); request.wait_for(timeout=45_000); expect(mallory.locator(".top .connection")).to_have_text("En attente de l’accord du formateur"); expect(again).to_have_count(0)
     if SHOTS: mallory.screenshot(path=f"{SHOTS}/asked-again.png")
     request.get_by_role("button", name="Refuser").click(); expect(again).to_contain_text("Accès refusé"); again.click(); request.get_by_role("button", name="Accepter").click(); expect(mallory.locator(".connection")).to_have_text("Relié au formateur", timeout=8_000)
     mallory.locator(".item", has_text="Exercice confidentiel").click(); run(mallory, 0); done(mallory, 0, 60_000); step("accès redemandé par la pastille, puis rendu sans recharger ; Python repart")
-    prof.evaluate("window.confirm = t => (window.asked = t, true)"); side(prof, "Apprenants"); bin.click(); expect(again).to_be_visible(timeout=8_000)
+    prof.evaluate("window.confirm = t => (window.asked = String(t), true)"); side(prof, "Apprenants"); bin.click(); expect(again).to_be_visible(timeout=8_000)
     mallory.reload(); request.wait_for(timeout=45_000); expect(mallory.get_by_role("heading")).to_have_text("En attente d’acceptation"); step("retirée : page fermée, rien d'effacé chez elle, nouvelle demande nécessaire")
-    # Acceptée à nouveau, elle travaille ; retirée en son absence, elle l'apprend à son retour, et son travail n'est pas perdu
+    # Accepted again, she works; removed while away, she finds out when she comes back, and her work is not lost
     assert not [s for s in SECRETS if s in mallory.content()]; side(prof, "Notebooks"); act(prof, "Cours confidentiel", "Ne plus montrer en direct"); request.get_by_role("button", name="Accepter").click(); mallory.locator(".item", has_text="Exercice confidentiel").click(timeout=15_000); side(mallory, "Formateur"); expect(mallory.locator("#panel-live .item", has_text="Cours confidentiel")).to_have_count(1); side(mallory, "Mes notebooks"); cell(mallory, 0).locator(".cm-content").click(); mallory.keyboard.type("# mon travail "); mallory.wait_for_timeout(1000)
     mallory.goto("about:blank"); side(prof, "Apprenants"); expect(who.locator(".left")).to_have_count(1, timeout=40_000); bin.click(); expect(who).to_have_count(0)
     mallory.goto(invite); expect(mallory.get_by_role("heading", name="Accès retiré")).to_be_visible(timeout=45_000); assert prof.locator(".request").count() == 0 and "mon travail" not in mallory.content()

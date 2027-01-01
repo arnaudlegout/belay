@@ -1,4 +1,4 @@
-"""Fichiers Python : éditeur, exécution, imports entre fichiers, échanges de fichiers (texte, CSV, parquet) avec d'autres fichiers et des notebooks."""
+"""Python files: editor, running, imports between files, exchange of files (text, CSV, parquet) with other files and notebooks."""
 import os
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -43,7 +43,7 @@ with site() as (browser, url):
         return play(p, press)
 
     add("fichier Python", "a"); opened("a.py")
-    # Fichier vide : un clic n'importe où dans le cadre place le curseur sur la première ligne
+    # Empty file: a click anywhere in the frame puts the cursor on the first line
     look = lambda sel: p.evaluate("""s => { const e = document.querySelector(s + ' .editor'), c = e.querySelector('.cm-content'), g = e.querySelector('.cm-gutters'), b = e.getBoundingClientRect(), v = (x, ...k) => k.map(n => getComputedStyle(x)[n]); return [b.right, v(e, 'backgroundColor', 'borderColor', 'borderRadius', 'boxShadow'), v(c, 'fontFamily', 'fontSize', 'lineHeight'), v(g, 'display', 'color')] }""", sel)
     def anywhere(frame, body):
         b = p.locator(frame).bounding_box()
@@ -57,10 +57,10 @@ with site() as (browser, url):
     if SHOTS: p.screenshot(path=f"{SHOTS}/script.png")
     add("fichier Python", "b.py"); opened("b.py"); put(B)
     got = execute(lambda: kb.press("Control+Enter"))
-    check("b.py importe a.py et lit ses fichiers", got == "42 __main__ /formation/b.py\n3 ['Nice', 'Été'] du texte", got)  # sans la dernière valeur
+    check("b.py importe a.py et lit ses fichiers", got == "42 __main__ /formation/b.py\n3 ['Nice', 'Été'] du texte", got)  # without the last value
     go("a.py"); put(A.replace("2 * x", "3 * x")); go("b.py"); got = execute(); check("a.py modifié : relu à l'exécution suivante", got.startswith("63 "), got); step("imports")
 
-    # Complétion, signature, mise en forme
+    # Completion, signature, formatting
     editor.click(); kb.press("Control+a"); kb.press("Delete"); kb.insert_text("import a\na.dou"); p.wait_for_timeout(100); kb.type("b")
     got = labels(p, 30_000); check("Complétion de a. dans b.py", "double" in got, got)
     kb.press("Tab"); expect(editor).to_contain_text("a.double"); kb.type("("); sig = p.locator(".cm-signature"); sig.wait_for(timeout=8_000); check("Signature de a.double", "x" in sig.inner_text(), sig.inner_text()); kb.press("Escape"); kb.press("Escape")
@@ -69,7 +69,7 @@ with site() as (browser, url):
     put("x=[1,2 ,3]\nprint( x )"); p.get_by_role("button", name="Mettre en forme").click(); expect(editor).to_contain_text("x = [1, 2, 3]")
     put("y=1"); cell_.focus(); kb.press("f"); expect(editor).to_contain_text("y = 1"); step("complétion et mise en forme")
 
-    # Erreurs, sys.exit, input, arrêt, variables neuves
+    # Errors, sys.exit, input, stop, fresh variables
     put("print('avant')\nvieux = 1\n1/0"); got = execute(); check("Erreur avec sa ligne", "avant" in got and "ZeroDivisionError" in got and "b.py" in got and "1/0" in got and "process.py" not in got and "exec(" not in got, got)
     put("print('vieux' in globals())"); got = execute(); check("Variables neuves", got == "False", got)
     put("def f(:"); got = execute(); check("Erreur de syntaxe", "SyntaxError" in got and "process.py" not in got, got)
@@ -80,7 +80,7 @@ with site() as (browser, url):
     put("print('Bonjour', input('Nom ? '))"); p.get_by_role("button", name=PLAY).click(); expect(p.locator(".terminal-line .ps")).to_have_text("Nom ?", timeout=20_000); kb.type("Zoé"); kb.press("Enter"); shell_ready(p); check("input() dans le terminal", printed(p).inner_text().strip() == "Nom ? Zoé\nBonjour Zoé", printed(p).inner_text())
     put("while True: pass"); p.get_by_role("button", name=PLAY).click(); expect(p.locator(".terminal .kernel")).to_have_attribute("data-status", "busy", timeout=20_000); p.wait_for_timeout(500); p.get_by_role("button", name="Stop the program").click(); expect(printed(p)).to_contain_text("KeyboardInterrupt", timeout=15_000); step("exécution")
 
-    # Notebook et fichier texte
+    # Notebook and text file
     add("notebook"); opened("Notebook 1"); nb = lambda i: cell(p, i).locator(".outputs").inner_text().strip()
     def book(i, code):
         cell(p, i).locator(".cm-content").click(); kb.press("Control+a"); kb.press("Delete"); kb.insert_text(code); kb.press("Control+Enter"); p.wait_for_timeout(150); done(p, i); return nb(i)
@@ -92,7 +92,7 @@ with site() as (browser, url):
     go("a.py"); put("def double(x): return 'neuf'"); go("Notebook 1"); got = book(0, "import a; a.double(1)"); check("Notebook : a.py relu après modification", got == "'neuf'", got)
     go("b.py"); put("print(open('notes.txt').read(), open('nb.csv').read().split())"); got = execute(); check("Fichiers d'un notebook lus par b.py", got == "tapé ici, puis par Python ['k', '7']", got); step("notebook et texte")
 
-    # Noms, renommage, suppression, rechargement, import depuis le disque
+    # Names, renaming, deletion, reload, import from disk
     add("fichier Python", "a.py"); opened("a (2).py"); act(p, "a (2).py", "Renommer (F2)"); p.locator(".rename").fill("outils"); kb.press("Enter"); opened("outils.py")
     act(p, "c.py", "Supprimer…"); go("b.py"); put("import os; print(sorted(os.listdir('.')))"); got = execute(); check("Renommés et supprimés : Python suit", "outils.py" in got and "a (2).py" not in got and "c.py" not in got, got)
     with p.expect_file_chooser() as fc: p.get_by_role("button", name="Ajouter", exact=True).click(); p.get_by_role("menuitem", name="Importer des fichiers…").click()

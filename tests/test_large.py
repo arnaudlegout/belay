@@ -1,4 +1,4 @@
-"""Textes de plus de 20 Mo : une fenêtre laisse le choix entre ouvrir et télécharger ; ensuite, des fichiers comme les autres."""
+"""Texts over 20 MB: a window leaves the choice between opening and downloading; after that, files like the others."""
 import base64, os, re, tempfile
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -25,28 +25,28 @@ with site() as (browser, url):
         cell(p, 0).locator(".cm-content").click(); p.keyboard.press("Control+a"); p.keyboard.insert_text(code); p.keyboard.press("Control+Enter"); p.wait_for_timeout(300); done(p, 0, timeout); p.wait_for_timeout(300); return cell(p, 0).locator(".outputs").inner_text().strip()
     def menu(p, name): p.get_by_role("button", name=f"Actions : {name}", exact=True).click(); got = p.locator(".menu:popover-open button").evaluate_all("l => l.map(b => b.ariaLabel)"); p.keyboard.press("Escape"); return got
     def grab(p, name):
-        """Télécharge par le bouton du fichier ouvert ou, pour un gros fichier fermé, par la fenêtre."""
+        """Downloads with the button of the open file or, for a large closed file, through the window."""
         p.wait_for_timeout(600)
         with p.expect_download() as dl:
             if p.locator(".nb-head h2").inner_text() != name: label(p, name).click(); dialog(p).get_by_role("button", name="Télécharger").click()
             else: p.get_by_role("button", name=__import__("re").compile(r"^Télécharger \(")).click()
         return pathlib.Path(dl.value.path()).read_bytes()
-    # Gros fichier : au choix
+    # Large file: one can choose
     label(prof, "gros.csv").click(); expect(dialog(prof)).to_contain_text("grand fichier"); expect(dialog(prof)).to_contain_text("risque d’être lent")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/large.png")
     dialog(prof).get_by_role("button", name="Annuler").click(); expect(dialog(prof)).to_have_count(0); title(prof, "nb"); prof.wait_for_timeout(500); label(prof, "gros.csv").click()
     with prof.expect_download() as dl: dialog(prof).get_by_role("button", name="Télécharger").click()
     check("Gros fichier téléchargé", pathlib.Path(dl.value.path()).read_bytes() == BIG); title(prof, "nb"); prof.wait_for_timeout(500); label(prof, "gros.csv").click(); dialog(prof).get_by_role("button", name="Ouvrir dans l’éditeur").click(); title(prof, "gros.csv"); check("Gros fichier ouvert", lines(prof)[:2] == ["n;texte", "0;ligne 0"], lines(prof)[:3])
-    content(prof).click(); prof.keyboard.press("Control+Home"); prof.keyboard.type("X"); prof.reload(); prof.locator(".workspace").get_by_role("button", name="Ouvrir…").click(timeout=15_000)  # un grand fichier ne se rouvre pas tout seul
+    content(prof).click(); prof.keyboard.press("Control+Home"); prof.keyboard.type("X"); prof.reload(); prof.locator(".workspace").get_by_role("button", name="Ouvrir…").click(timeout=15_000)  # a large file does not open again on its own
     with prof.expect_download() as dl: dialog(prof).get_by_role("button", name="Télécharger").click()
     check("Rechargé aussitôt : rien de perdu", pathlib.Path(dl.value.path()).read_bytes() == b"X" + BIG); step("gros fichier")
-    # L'apprenant ouvre et modifie sa copie ; une mise à jour ne lui fait rien perdre
+    # The learner opens and edits her copy; an update loses nothing of hers
     alice = new_page(browser, "Alice", problems); alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click(); prof.get_by_role("button", name="Accepter").click(timeout=45_000); alice.get_by_role("button", name="Ajouter", exact=True).wait_for(timeout=20_000)
     act(prof, "TP", "Distribuer ce répertoire…"); prof.get_by_role("button", name="Envoyer").click(); side(alice, "Mes notebooks"); label(alice, "gros.csv").wait_for(timeout=30_000); title(alice, "nb"); check("Le premier notebook s'ouvre à l'arrivée", True)
     label(alice, "gros.csv").click(); dialog(alice).get_by_role("button", name="Ouvrir dans l’éditeur").click(); title(alice, "gros.csv"); content(alice).click(); alice.keyboard.press("Control+Home"); alice.keyboard.type("Y"); label(alice, "nb").click(); title(alice, "nb"); got = execute(alice, "print(open('gros.csv').readline().strip())"); check("Modifié chez l'apprenant", got == "YXn;texte", got)
     side(prof, "Apprenants"); who = prof.locator(".learner"); who.locator(".learner-name").click(); who.locator(".item", has_text="gros.csv").click(timeout=10_000); dialog(prof).get_by_role("button", name="Ouvrir dans l’éditeur").click(timeout=20_000); title(prof, "gros.csv"); expect(prof.locator(".cm-line").first).to_contain_text("Xn;texte", timeout=20_000); print("ok  Le formateur l'ouvre"); content(prof).click(); prof.keyboard.press("Control+Home"); prof.keyboard.type("P"); alice.wait_for_timeout(1500); check("Et le modifie", grab(alice, "gros.csv") == b"PYX" + BIG)
     side(prof, "Notebooks"); act(prof, "gros.csv", "Montrer en direct"); act(prof, "intact.csv", "Montrer en direct"); side(alice, "Formateur"); label(alice, "gros.csv").click(timeout=10_000); dialog(alice).get_by_role("button", name="Ouvrir dans l’éditeur").click(timeout=30_000); title(alice, "gros.csv"); check("Gros fichier montré en direct", lines(alice)[0] == "Xn;texte", lines(alice)[:2]); step("en direct")
-    # Jamais ouvert par le formateur : l'apprenant en lit une copie, qui suit dès que le formateur y écrit
+    # Never opened by the trainer: the learner reads a copy of it, which follows as soon as the trainer types in it
     label(alice, "intact.csv").click(); dialog(alice).get_by_role("button", name="Ouvrir dans l’éditeur").click(timeout=30_000); title(alice, "intact.csv"); check("Lecture seule", lines(alice)[0] == "n;texte" and content(alice).get_attribute("contenteditable") == "false", lines(alice)[:2])
     label(prof, "intact.csv").click(); dialog(prof).get_by_role("button", name="Ouvrir dans l’éditeur").click(); title(prof, "intact.csv"); button = prof.get_by_role("button", name="Actions : intact.csv").locator("xpath=.."); prof.wait_for_timeout(800); check("Ouvrir ne modifie rien", "modifié" not in button.inner_text(), button.inner_text())
     content(prof).click(); prof.keyboard.press("Control+Home"); prof.keyboard.type("Z"); expect(alice.locator(".cm-line").first).to_have_text(re.compile(r"^Z\W*(Formateur)?\W*n;texte"), timeout=30_000); expect(button).to_contain_text("modifié depuis l’envoi"); step("la copie suit")

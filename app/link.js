@@ -1,17 +1,17 @@
-// Liaison pair-à-pair en étoile : le prof est actif, les apprenants sont passifs.
-// Deux pairs passifs ne se découvrent jamais : aucun lien réseau entre apprenants.
+// Peer-to-peer star link: the trainer is active, the learners are passive.
+// Two passive peers never discover each other: no network link between learners.
 import {Y, joinRoom, getRelaySockets, Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates} from '../vendor/belay-vendor.js'
 
 const APP_ID = 'belay-notebooks/v1'
 const REMOTE = Symbol('remote')
 const MAX_SENDING = 16
 
-/** L'échec d'un relais isolé est normal : seul compte le fait qu'il n'en reste aucun. */
+/** The failure of a single relay is normal: all that matters is whether any is left. */
 export const relaysDown = () => !Object.values(getRelaySockets()).some(s => s.readyState === WebSocket.OPEN)
 
 /**
- * @param accept(userId)       vrai si l'on dialogue avec cet utilisateur (identité vérifiée par Trystero)
- * @param allowed(userId)      vrai si l'on peut lui envoyer quoi que ce soit ; vérifié ici, à chaque envoi, quel que soit l'appelant
+ * @param accept(userId)       true if we talk to this user (identity checked by Trystero)
+ * @param allowed(userId)      true if anything may be sent to them; checked here, for every message, whoever the caller is
  * @param onControl(msg, userId)
  */
 export function openLink({session, secret, identity, passive, relays, turn, accept, allowed, onControl, onFile, onJoin, onLeave, onError}) {
@@ -26,10 +26,10 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   const control = room.makeAction('ctl')
   const sync = room.makeAction('sync')
   const file = room.makeAction('file')
-  const shared = new Map() // clé -> document partagé
+  const shared = new Map() // key -> shared document
 
   const warn = e => console.warn('belay link', e)
-  // Trystero abandonne des messages quand trop arrivent à la fois chez un pair : on en garde peu en route, les autres attendent leur tour.
+  // Trystero drops messages when too many reach a peer at once: few are kept in flight, the others wait for their turn.
   const queue = []
   let sending = 0
   const myTurn = async () => {
@@ -37,7 +37,7 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
     else sending++
   }
   const done = () => (queue.length ? queue.shift()() : sending--)
-  /** Seul passage vers le réseau : ceux qui n'ont pas été acceptés sont écartés. */
+  /** The only way to the network: those who have not been accepted are left out. */
   async function send(action, data, target, options) {
     if (![target].flat().some(allowed)) return
     if (action !== file) await myTurn()
@@ -51,7 +51,7 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   room.onUserJoin(({userId}) => accept(userId) && onJoin(userId), {replay: true})
   room.onUserLeave(({userId}) => accept(userId) && onLeave(userId))
   room.onError(onError)
-  // Rien n'est rendu à Trystero : il attendrait la fin du traitement, et refuserait les messages suivants.
+  // Nothing is returned to Trystero: it would wait for the end of the processing, and refuse the next messages.
   control.onMessage((msg, {userId}) => {
     if (accept(userId)) onControl(msg, userId)
   })
@@ -75,9 +75,9 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
     room,
     sendControl,
     sendFile: (bytes, hash, target) => send(file, bytes, target, {metadata: {hash}}),
-    /** Seule réponse possible à quelqu'un qui n'est pas accepté : un refus, sans rien d'autre. */
+    /** The only possible answer to someone who is not accepted: a refusal, and nothing else. */
     refuse: target => control.send({t: 'refused'}, {target}).catch(warn),
-    /** peers() : destinataires ; canWrite(userId) : ses modifications sont-elles acceptées ? */
+    /** peers(): recipients; canWrite(userId): are their changes accepted? */
     share(key, doc, {peers, canWrite}) {
       const awareness = new Awareness(doc)
       const s = {key, doc, awareness, peers, canWrite}
@@ -93,7 +93,7 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
       shared.set(key, s)
       return {
         awareness,
-        /** Demande à ce pair ce qui nous manque (les deux côtés l'appellent). */
+        /** Asks this peer for what we are missing (both sides call it). */
         pull: userId => {
           sendSync(key, 'state', Y.encodeStateVector(doc), userId)
           sendSync(key, 'cursor', encodeAwarenessUpdate(awareness, [doc.clientID]), userId)

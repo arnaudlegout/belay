@@ -1,13 +1,13 @@
-// Dialogue avec l'analyse du code (app/analyzer-worker.js), une seule pour toute la page.
+// Talks to the code analysis (app/analyzer-worker.js), a single one for the whole page.
 import {PYODIDE, PYRIGHT, WHEELS, STUBS, TYPED} from './config.js'
 
-const PATIENCE_MS = 10_000 // sans réponse au-delà, on se passe de l'analyse
+const PATIENCE_MS = 10_000 // with no answer after this, we do without the analysis
 const URI = 'file:///src/__belay__.py'
 const ANALYSIS = {extraPaths: ['/libs'], typeCheckingMode: 'off', diagnosticMode: 'openFilesOnly', autoImportCompletions: false, autoSearchPaths: false, useLibraryCodeForTypes: true}
 let worker, ready, count = 0, version = 1, current = ''
 const waiting = new Map()
 
-/** Paquets où se trouvent les types des librairies de la formation. */
+/** Packages that hold the types of the libraries used in courses. */
 export async function typedWheels() {
   const lock = await (await fetch(PYODIDE + 'pyodide-lock.json')).json()
   return [...TYPED.map(n => new URL(lock.packages[n].file_name, PYODIDE).href), ...Object.values(WHEELS), ...STUBS]
@@ -22,18 +22,18 @@ const request = (method, params) => new Promise(resolve => {
   worker.postMessage({jsonrpc: '2.0', id, method, params})
 })
 
-/** Démarre l'analyse si besoin ; promet false si elle est impossible. */
+/** Starts the analysis if needed; promises false if it is impossible. */
 export function start() {
   return (ready ??= new Promise(resolve => {
     worker = new Worker(new URL('./analyzer-worker.js', import.meta.url))
     worker.onerror = e => {
-      console.warn('analyse du code indisponible', e.message)
+      console.warn('code analysis unavailable', e.message)
       resolve(false)
       ready = Promise.resolve(false)
       for (const finish of [...waiting.values()]) finish(null)
     }
     worker.onmessage = ({data: m}) => {
-      if (m.type) return // demande d'un second worker, utile seulement pour signaler les erreurs
+      if (m.type) return // asks for a second worker, only useful to report errors
       if (m.method) {
         if (m.id !== undefined) worker.postMessage({jsonrpc: '2.0', id: m.id, result: m.method === 'workspace/configuration' ? m.params.items.map(i => (/analysis/.test(i.section) ? ANALYSIS : {analysis: ANALYSIS})) : null})
       } else if (m.id === 0) {
@@ -46,10 +46,10 @@ export function start() {
   }))
 }
 
-/** Les commandes % et ! ne sont pas du Python : neutralisées, sans changer le nombre de lignes. */
+/** % and ! commands are not Python: neutralised, without changing the number of lines. */
 const clean = code => (/^%%(?!time|timeit|capture)/.test(code) ? '' : code.replace(/^(\s*)[%!].*$/gm, '$1pass').replace(/=[ \t]*[%!].*$/gm, '= None'))
 
-/** Fichiers .py de la formation connus de l'analyse : nom -> {text, version}. Seuls ceux qui changent sont renvoyés. */
+/** Course .py files known to the analysis: name -> {text, version}. Only those that change are sent again. */
 const modules = new Map()
 function share(files) {
   const uri = name => 'file:///src/' + name.split('/').map(encodeURIComponent).join('/')
@@ -70,7 +70,7 @@ function share(files) {
   }
 }
 
-/** @param before cellules précédentes ; head et tail : cellule en cours, avant et après le curseur ; files : fichiers .py importables */
+/** @param before previous cells; head and tail: current cell, before and after the cursor; files: importable .py files */
 async function at(method, {before, head, tail, files}, extra) {
   if (!(await start())) return null
   share((await files) ?? {})
@@ -87,5 +87,5 @@ export async function complete(place) {
   return r?.items ?? r ?? null
 }
 export const signature = place => at('textDocument/signatureHelp', place)
-/** Signature et documentation d'une proposition. */
+/** Signature and documentation of a suggestion. */
 export const describe = item => request('completionItem/resolve', item).then(r => r?.documentation?.value ?? r?.documentation ?? '')

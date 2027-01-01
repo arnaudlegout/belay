@@ -1,4 +1,4 @@
-# Ce que tout Python de Belay a en commun, notebook (kernel.py) ou programme du terminal (process.py) : sorties, fichiers, input() et arrêt.
+# What all the Pythons of Belay have in common, notebook (kernel.py) or terminal program (process.py): outputs, files, input() and stop.
 import builtins, getpass, glob, importlib, importlib.util, json, os, re, signal, sys, time
 import js
 from pyodide.code import find_imports
@@ -37,7 +37,7 @@ sys.stdout, sys.stderr = _Stream("stdout"), _Stream("stderr")
 def _flush():
     sys.stdout.flush(); sys.stderr.flush()
 
-# --- fichiers de la formation ---
+# --- course files ---
 _ROOT = "/formation"
 _known = {}
 _provided = set()
@@ -59,11 +59,11 @@ def _enter(cwd):
     if "" not in sys.path:
         sys.path.insert(0, "")
 
-# Deux versions d'un fichier écrites dans la même seconde se confondraient dans __pycache__.
+# Two versions of a file written within the same second would be mixed up in __pycache__.
 sys.dont_write_bytecode = True
 
 def _forget_modules():
-    """Les fichiers .py de la formation seront relus au prochain import, au lieu de garder leur ancienne version."""
+    """The course .py files will be read again at the next import, instead of keeping their old version."""
     importlib.invalidate_caches()
     for name, module in list(sys.modules.items()):
         places = [getattr(module, "__file__", None), *(getattr(module, "__path__", None) or [])]
@@ -71,7 +71,7 @@ def _forget_modules():
             del sys.modules[name]
 
 def _received(text):
-    """Appelée après chaque dépôt de fichiers par la page : ils ne comptent pas comme des créations."""
+    """Called each time the page hands over files: they do not count as created ones."""
     notebooks, paths = json.loads(text)
     _provided.update(notebooks)
     if any(p.endswith(".py") for p in paths):
@@ -89,7 +89,7 @@ def _changes():
     _known.update(now)
     return json.dumps([changed, removed])
 
-# --- input() et arrêt ---
+# --- input() and stop ---
 def _ask(prompt, hidden):
     _flush()
     answer = js.belayInput(str(prompt), hidden)
@@ -101,26 +101,26 @@ builtins.input = lambda prompt="", /: _ask(prompt, False)
 getpass.getpass = lambda prompt="Password: ", stream=None, **_: _ask(prompt, True)
 
 def _interrupted(number, frame):
-    js.belayInterrupted()  # accusé de réception : la page cesse de renvoyer le signal
+    js.belayInterrupted()  # acknowledgement: the page stops sending the signal again
     raise KeyboardInterrupt
 signal.signal(signal.SIGINT, _interrupted)
 
 _sleep = time.sleep
 def _interruptible_sleep(seconds, /):
-    """time.sleep de Pyodide ne voit un arrêt qu'à la fin de l'attente."""
+    """Pyodide's time.sleep only notices a stop at the end of the wait."""
     _flush()
     if seconds < 0:
         raise ValueError("sleep length must be non-negative")
     end = js.belaySleep(float(seconds))
-    if end == "arrêt":
+    if end == "stopped":
         raise KeyboardInterrupt
-    if end != "fini":
+    if end != "done":
         _sleep(seconds)
 time.sleep = _interruptible_sleep
 
 _OURS = {"base.py", "process.py", "kernel.py"}
 def _trim(tb):
-    """Retire du début et de la fin d'une erreur les lignes de Belay, qui ne diraient rien à l'apprenant."""
+    """Removes Belay's own lines from the start and the end of an error: they would mean nothing to the learner."""
     while tb and tb.tb_frame.f_code.co_filename in _OURS:
         tb = tb.tb_next
     last = at = tb
@@ -136,18 +136,18 @@ def _source(path):
     with open(path, encoding="utf-8", errors="replace") as f:
         return f.read()
 
-# Comme la ligne d'accueil du vrai Python : version, date de compilation, compilateur. Celle de Pyodide finit par une longue adresse, coupée en plein milieu.
+# Like the welcome line of the real Python: version, build date, compiler. Pyodide's ends with a long address, cut in the middle.
 _full_version = re.sub(r" \(https?:[^\]]*$", "]", sys.version)
 
-_plain = str  # kernel.py y met de quoi traduire les commandes % et !
+_plain = str  # kernel.py puts here what translates the % and ! commands
 
 def _prepare(code, script=""):
-    """Modules importés par le code ou le programme, et par les fichiers .py de la formation qu'il importe ou lance avec %run."""
+    """Modules imported by the code or the program, and by the course .py files it imports or runs with %run."""
     found, seen = set(), set()
     folders = {os.path.dirname(script) or os.getcwd()}
     def visit(source):
         if re.search(r"parquet|feather", source):
-            found.add("pyarrow")  # pandas en a besoin sans que le code l'importe
+            found.add("pyarrow")  # pandas needs it without the code importing it
         if re.search(r"https?:|urllib|requests", source):
             found.add("pyodide_http")
         try:
@@ -175,7 +175,7 @@ def _prepare(code, script=""):
     return list(found)
 
 def _network():
-    """urllib (donc pd.read_csv(url), sns.load_dataset) passe par le navigateur."""
+    """urllib (hence pd.read_csv(url), sns.load_dataset) goes through the browser."""
     if "pyodide_http" not in sys.modules and importlib.util.find_spec("pyodide_http"):
         import pyodide_http
         pyodide_http.patch_all()

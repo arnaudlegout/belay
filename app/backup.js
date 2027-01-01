@@ -1,22 +1,23 @@
-// Sauvegarde automatique des formations dans un répertoire du disque (Chrome et Edge).
-// Un sous-répertoire par formation : docs/ (un fichier par notebook), data/ (données), formation.json (le reste).
-// Seul ce qui a changé est réécrit. Le navigateur remplace chaque fichier d'un coup : une coupure n'en laisse pas à moitié écrit.
+// Automatic backup of the courses into a folder on disk (Chrome and Edge).
+// One subfolder per course: docs/ (one file per notebook), data/ (contents), formation.json (the rest).
+// Only what changed is rewritten. The browser replaces each file in one go: a power cut leaves none half written.
 import {Y} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
 import {Blobs, hashOf} from './files.js'
 import {opened, watch} from './store.js'
 import {iconButton} from './ui.js'
+import {put, t} from './lang.js'
 
-const EVERY = 10_000 // ms entre deux sauvegardes ; davantage si elles sont lentes
+const EVERY = 10_000 // ms between two backups; more if they are slow
 const PREFIX = 'belay:prof:'
 const PARTS = ['prof/', 'sent/', 'u/']
 export const supported = 'showDirectoryPicker' in self
-export const browserName = /Firefox\//.test(navigator.userAgent) ? 'Firefox' : 'ce navigateur'
+export const browserName = /Firefox\//.test(navigator.userAgent) ? 'Firefox' : t('ce navigateur', 'this browser')
 
 // --- IndexedDB ---
 const done = r => new Promise((resolve, reject) => {
   r.onsuccess = () => resolve(r.result)
-  r.onerror = r.onblocked = () => reject(r.error ?? new Error('base occupée'))
+  r.onerror = r.onblocked = () => reject(r.error ?? new Error('database busy'))
 })
 function openDb(name, stores) {
   const r = indexedDB.open(name, 1)
@@ -36,23 +37,23 @@ async function withStore(name, stores, mode, action) {
   }
 }
 const setting = (mode, action) => withStore('belay-backup', [['settings']], mode, action)
-const DOC = [['updates', {autoIncrement: true}], ['custom']] // format de y-indexeddb
-/** Noms des documents d'une formation gardés par ce navigateur, côté formateur. */
+const DOC = [['updates', {autoIncrement: true}], ['custom']] // y-indexeddb format
+/** Names of the documents of a course kept by this browser, trainer side. */
 export const docNames = async sid => (await indexedDB.databases()).map(d => d.name)
   .filter(name => PARTS.some(part => name.startsWith(`belay/${sid}/${part}`))).map(name => name.slice(`belay/${sid}/`.length))
 
-/** Efface ce qu'un navigateur garde d'une formation, côté formateur. */
+/** Erases what a browser keeps of a course, trainer side. */
 export async function eraseDocs(sid) {
   for (const name of await docNames(sid)) indexedDB.deleteDatabase(`belay/${sid}/${name}`)
 }
 
-// Date de la dernière modification, la même dans le navigateur et dans la sauvegarde quand celle-ci est à jour.
+// Date of the last change, the same in the browser and in the backup when the latter is up to date.
 const MODIFIED = 'belay:modified:'
 export const touch = sid => (localStorage[MODIFIED + sid] = Date.now())
 export const modifiedAt = sid => Number(localStorage[MODIFIED + sid]) || null
 export const forgetDate = sid => localStorage.removeItem(MODIFIED + sid)
 
-// --- fichiers ---
+// --- files ---
 const missing = e => (e.name === 'NotFoundError' ? null : Promise.reject(e))
 async function write(dir, name, data) {
   const out = await (await dir.getFileHandle(name, {create: true})).createWritable()
@@ -84,7 +85,7 @@ const batches = async (list, size, action) => {
   for (let i = 0; i < list.length; i += size) await Promise.all(list.slice(i, i + size).map(action))
 }
 
-// --- réglage, commun à toutes les formations ---
+// --- setting, shared by all courses ---
 export const backup = {
   enabled: false, directory: null, granted: false,
   state: '', // '', 'failed', 'gone'
@@ -102,7 +103,7 @@ async function checkPermission(ask) {
   let p = await directory.queryPermission({mode: 'readwrite'})
   if (p !== 'granted' && ask) p = await directory.requestPermission({mode: 'readwrite'}).catch(() => 'prompt')
   if (p === 'granted' && (await readIndex(directory))) {
-    // Répertoire d'une seule formation, retenu par une ancienne version : y sauvegarder rangerait les formations les unes dans les autres.
+    // Folder of a single course, remembered by an older version: backing up there would nest the courses inside one another.
     await setting('readwrite', s => s.put(false, 'enabled'))
     await setting('readwrite', s => s.delete('directory'))
     tell({enabled: false, granted: false, directory: null})
@@ -117,18 +118,18 @@ export const ready = (async () => {
   const [enabled, directory] = await Promise.all(['enabled', 'directory'].map(k => setting('readonly', s => s.get(k))))
   tell({enabled: Boolean(enabled && directory), directory: directory ?? null})
   await checkPermission()
-})().catch(e => console.warn('sauvegarde', e))
+})().catch(e => console.warn('backup', e))
 
-/** Demande un répertoire, sans rien retenir ; null si l'utilisateur annule. À appeler dans la foulée d'un clic. */
+/** Asks for a folder, remembering nothing; null if the user cancels. Must be called right after a click. */
 export const pickBackup = () => showDirectoryPicker({id: 'belay', mode: 'readwrite', startIn: 'documents'}).catch(e => (e.name === 'AbortError' ? null : Promise.reject(e)))
 
-/** À appeler dans la foulée d'un clic, sauf si `directory` vient d'être choisi. */
+/** Must be called right after a click, unless `directory` has just been chosen. */
 export async function enable({change = false, directory = null} = {}) {
   if (directory || change || !backup.directory || backup.state === 'gone') {
     directory ??= await pickBackup()
     if (!directory) return tell({})
     if (await readIndex(directory)) {
-      alert(`« ${directory.name} » est la sauvegarde d’une seule formation. Choisissez plutôt le répertoire dans lequel il se trouve, celui qui réunit toutes vos formations.`)
+      alert(t(`« ${directory.name} » est la sauvegarde d’une seule formation. Choisissez plutôt le répertoire dans lequel il se trouve, celui qui réunit toutes vos formations.`, `“${directory.name}” is the backup of a single course. Choose instead the folder that contains it, the one that gathers all your courses.`))
       return tell({})
     }
     await setting('readwrite', s => s.put(directory, 'directory'))
@@ -145,8 +146,8 @@ export async function disable() {
 }
 export const authorize = () => checkPermission(true)
 
-// --- formations sauvegardées ---
-/** [{root, name, index}] : name est le sous-répertoire de root, par défaut le répertoire de sauvegarde. */
+// --- saved courses ---
+/** [{root, name, index}]: name is the subfolder of root, by default the backup folder. */
 export async function saved(root = backup.granted ? backup.directory : null) {
   if (!root) return []
   const found = []
@@ -156,13 +157,13 @@ export async function saved(root = backup.granted ? backup.directory : null) {
       if (index) found.push({root, name: dir.name, index})
     }
   } catch (e) {
-    console.warn('sauvegarde', e)
+    console.warn('backup', e)
     if (e.name === 'NotFoundError' && root === backup.directory) tell({state: 'gone'})
   }
   return found.sort((a, b) => b.index.savedAt - a.index.savedAt)
 }
 
-/** La formation dont ce répertoire est lui-même la sauvegarde, sinon null. Une page ne peut pas remonter au répertoire qui le contient. */
+/** The course this very folder is the backup of, otherwise null. A page cannot go up to the folder that contains it. */
 export async function savedAlone(dir) {
   const index = await readIndex(dir)
   return index && {dir, index}
@@ -180,7 +181,7 @@ async function restoreDocs(dir, index, names) {
   return lost
 }
 
-/** Remet une formation sauvegardée dans ce navigateur ; elle n'y apparaît qu'une fois complète. */
+/** Puts a saved course back into this browser; it only shows up there once complete. */
 export async function restore({root, name, dir, index}, title) {
   dir ??= await root.getDirectoryHandle(name)
   const {session, tree} = index
@@ -192,18 +193,18 @@ export async function restore({root, name, dir, index}, title) {
     if (bytes) await blobs.put(bytes)
     else lost.push(hash)
   }
-  if (tree) localStorage['belay:files:prof/' + session.id] = tree // sauvegarde faite par une version plus ancienne
+  if (tree) localStorage['belay:files:prof/' + session.id] = tree // backup made by an older version
   localStorage[MODIFIED + session.id] = index.modified
   localStorage[PREFIX + session.id] = JSON.stringify({...session, title})
   return lost.length
 }
 
-/** Notebooks de la formation dont ce navigateur a perdu le contenu. */
+/** Notebooks of the course whose content this browser has lost. */
 export async function lostNotebooks(session) {
   const here = new Set(await docNames(session.id))
   return session.notebooks.filter(n => !here.has('prof/' + n.id))
 }
-/** Reprend dans la sauvegarde ce que le navigateur a perdu, sans toucher au reste. */
+/** Takes back from the backup what the browser has lost, leaving the rest alone. */
 export async function repair(session) {
   const entry = (await saved()).find(e => e.index.session.id === session.id)
   if (!entry) return
@@ -215,10 +216,10 @@ export async function eraseSaved(sid) {
   for (const {name, index} of await saved()) if (index.session.id === sid) await backup.directory.removeEntry(name, {recursive: true})
 }
 
-// --- sauvegarde de la formation ouverte ---
+// --- backup of the open course ---
 let following = null
 
-/** @param hashes() empreintes des données à garder */
+/** @param hashes() hashes of the contents to keep */
 export function follow({session, blobs, hashes}) {
   const base = `belay/${session.id}/`
   const dirty = new Set(), erased = new Set()
@@ -249,10 +250,10 @@ export function follow({session, blobs, hashes}) {
   }
 
   async function save() {
-    const modified = modifiedAt(session.id) // relevée avant la lecture : ce qui change ensuite attend le tour suivant
+    const modified = modifiedAt(session.id) // read before the content: whatever changes afterwards waits for the next round
     const root = backup.directory
     if (folder?.root !== root) folder = {root, dir: await findFolder()}
-    // Première fois, ou sauvegarde effacée entre-temps : tout est à revoir.
+    // First time, or backup erased in the meantime: everything has to be checked again.
     const there = await folder.dir.getFileHandle('formation.json').catch(missing)
     if (!index || !there) {
       folder.dir = await findFolder()
@@ -294,7 +295,7 @@ export function follow({session, blobs, hashes}) {
       await write(dir, 'formation.json', JSON.stringify({format: 1, savedAt: Date.now(), ...content}))
       index.text = text
     }
-    // Le ménage vient après : l'index ne cite jamais un fichier déjà effacé.
+    // Cleaning up comes last: the index never mentions a file that is already erased.
     for (const name of goneDocs) await remove(docs, await docFile(name)), erased.delete(name)
     for (const hash of goneFiles) await remove(data, hash)
   }
@@ -309,7 +310,7 @@ export function follow({session, blobs, hashes}) {
           await save()
           tell({state: '', savedAt: Date.now()})
         } catch (e) {
-          console.warn('sauvegarde', e)
+          console.warn('backup', e)
           index = null
           folder = null
           if (e.name === 'NotAllowedError') await checkPermission()
@@ -323,32 +324,32 @@ export function follow({session, blobs, hashes}) {
   following = {tick}
   document.addEventListener('visibilitychange', () => document.hidden && tick())
   tick()
-  // Selon son réglage, Chrome redemande l'accès au répertoire à chaque visite, et seulement après un clic.
+  // Depending on its settings, Chrome asks for access to the folder again at each visit, and only after a click.
   if (backup.enabled && !backup.granted) addEventListener('click', () => authorize().then(ok => ok && tick()), {once: true, capture: true})
 }
 
-// --- case à cocher ---
-const STATES = {failed: 'échec, nouvel essai en cours', gone: 'répertoire introuvable, cliquez pour le choisir'}
+// --- checkbox ---
+const STATES = {failed: t('échec, nouvel essai en cours', 'failed, trying again'), gone: t('répertoire introuvable, cliquez pour le choisir', 'folder not found, click to choose it')}
 
 export function backupBox() {
   const box = h('input', {type: 'checkbox', disabled: !supported, onclick: e => {
-    e.preventDefault() // la case suit le réglage, pas l'inverse
+    e.preventDefault() // the checkbox follows the setting, not the other way round
     const act = backup.enabled && backup.granted && backup.state !== 'gone' ? disable : enable
-    act().catch(e => (console.warn('sauvegarde', e), alert(`La sauvegarde automatique n’a pas pu être activée : ${e.message}`)))
+    act().catch(e => (console.warn('backup', e), alert(t(`La sauvegarde automatique n’a pas pu être activée : ${e.message}`, `Automatic backup could not be turned on: ${e.message}`))))
   }})
   const status = h('small', {role: 'status'})
-  const el = h('label', {className: 'autosave'}, box, 'Sauvegarde automatique', status)
+  const el = h('label', {className: 'autosave'}, box, t('Sauvegarde automatique', 'Automatic backup'), status)
   const refresh = () => {
     const {enabled, granted, state, savedAt, directory} = backup
-    const working = enabled && granted
-    // Après le clic, le navigateur rétablit l'ancien état de la case : on repasse derrière lui.
+    const working = enabled && granted, clock = locale => new Date(savedAt).toLocaleTimeString(locale, {hour: '2-digit', minute: '2-digit'})
+    // After the click, the browser restores the previous state of the checkbox: we set it again afterwards.
     setTimeout(() => (box.checked = working))
-    const text = !supported ? 'impossible dans ce navigateur' : !enabled ? '' : !granted ? 'à autoriser' : STATES[state]
-      ?? (savedAt ? 'à ' + new Date(savedAt).toLocaleTimeString('fr', {hour: '2-digit', minute: '2-digit'}) : '')
-    if (status.textContent !== text) status.textContent = text
+    const text = !supported ? t('impossible dans ce navigateur', 'not possible in this browser') : !enabled ? '' : !granted ? t('à autoriser', 'to be allowed') : STATES[state]
+      ?? (savedAt ? t(`à ${clock('fr')}`, `at ${clock('en-GB')}`) : '')
+    put(status, 'textContent', text)
     el.dataset.bad = String(Boolean(!working || STATES[state]))
-    el.title = !supported ? 'Ce navigateur ne permet pas de garder une copie en dehors de son espace de stockage.'
-      : working ? `Copie tenue à jour en dehors du navigateur, dans le répertoire « ${directory.name} »` : 'Garde une copie de la formation en dehors du navigateur, au fur et à mesure'
+    put(el, 'title', !supported ? t('Ce navigateur ne permet pas de garder une copie en dehors de son espace de stockage.', 'This browser cannot keep a copy outside its own storage.')
+      : working ? t(`Copie tenue à jour en dehors du navigateur, dans le répertoire « ${directory.name} »`, `Copy kept up to date outside the browser, in the folder “${directory.name}”`) : t('Garde une copie de la formation en dehors du navigateur, au fur et à mesure', 'Keeps a copy of the course outside the browser, as you go'))
   }
   listeners.add(refresh)
   refresh()
@@ -357,27 +358,28 @@ export function backupBox() {
 export const onBackup = f => listeners.add(f)
 
 /**
- * Bandeau affiché tant que la formation ouverte n'est pas sauvegardée.
- * La croix le ferme pour de bon quand la sauvegarde est coupée. Une sauvegarde activée mais en panne reste signalée.
+ * Banner shown as long as the open course is not backed up.
+ * The cross closes it for good when backup is off. A backup that is on but failing is always reported.
  */
 const CLOSED = 'belay:backup-notice'
 export function backupNotice() {
   const text = h('span'), button = h('button', {onclick: () => enable().catch(e => alert(e.message))})
-  const close = iconButton('close', 'Ne plus afficher ce message', () => ((localStorage[CLOSED] = 'closed'), refresh()))
+  const close = iconButton('close', t('Ne plus afficher ce message', 'Do not show this message again'), () => ((localStorage[CLOSED] = 'closed'), refresh()))
   const el = h('div', {className: 'backup-notice', role: 'alert'}, text, button, close)
   const refresh = () => {
     const {enabled, granted, state, directory} = backup
-    const [why, action] = !supported ? [`Utilisez Chrome pour vos prochaines formations : dans ${browserName}, celle-ci n’est pas sauvegardée. Effacer les données du navigateur la supprimerait.`]
-      : !enabled ? ['Cette formation n’existe que dans ce navigateur : effacer ses données, par exemple avec les cookies, la supprimerait entièrement.', 'Activer la sauvegarde']
-      : !granted ? [`La sauvegarde est en attente : le navigateur demande votre accord pour écrire dans « ${directory.name} ».`, 'Autoriser']
-      : state === 'gone' ? [`La sauvegarde est arrêtée : le répertoire « ${directory.name} » est introuvable.`, 'Choisir un répertoire']
-      : state === 'failed' ? ['La dernière sauvegarde a échoué. Belay réessaie toutes les 10 secondes. Vérifiez la place libre sur votre disque.'] : []
+    const [why, action] = !supported ? [t(() => `Utilisez Chrome pour vos prochaines formations : dans ${browserName}, celle-ci n’est pas sauvegardée. Effacer les données du navigateur la supprimerait.`,
+        () => `Use Chrome for your next courses: in ${browserName}, this one is not backed up. Clearing the browser’s data would delete it.`)]
+      : !enabled ? [t('Cette formation n’existe que dans ce navigateur : effacer ses données, par exemple avec les cookies, la supprimerait entièrement.', 'This course only exists in this browser: clearing its data, for instance along with the cookies, would delete it entirely.'), t('Activer la sauvegarde', 'Turn on backup')]
+      : !granted ? [t(`La sauvegarde est en attente : le navigateur demande votre accord pour écrire dans « ${directory.name} ».`, `The backup is waiting: the browser asks for your permission to write into “${directory.name}”.`), t('Autoriser', 'Allow')]
+      : state === 'gone' ? [t(`La sauvegarde est arrêtée : le répertoire « ${directory.name} » est introuvable.`, `The backup has stopped: the folder “${directory.name}” cannot be found.`), t('Choisir un répertoire', 'Choose a folder')]
+      : state === 'failed' ? [t('La dernière sauvegarde a échoué. Belay réessaie toutes les 10 secondes. Vérifiez la place libre sur votre disque.', 'The last backup failed. Belay tries again every 10 seconds. Check the free space on your disk.')] : []
     close.hidden = enabled
     el.hidden = !why || (!enabled && localStorage[CLOSED] === 'closed')
     if (el.hidden) return
-    if (text.textContent !== why) text.textContent = why
+    put(text, 'textContent', why)
     button.hidden = !action
-    button.textContent = action ?? ''
+    put(button, 'textContent', action ?? '')
   }
   listeners.add(refresh)
   refresh()

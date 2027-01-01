@@ -1,17 +1,26 @@
-// Python d'un notebook : file d'attente de cellules, écriture des sorties dans le document Yjs.
+// Python of a notebook: queue of cells, outputs written into the Yjs document.
+import {t} from './lang.js'
 import {cellById, cellsOf} from './notebook.js'
 import {Output, Process} from './process.js'
 
 export const FLUSH_MS = 120
 
+/** What the worker and Pyodide say, always in English, for the status above the notebook. */
+function progress(message) {
+  const [, doing, names] = /^(Loading|Loaded) (.+)$/s.exec(message) ?? []
+  return message === 'Loading packages…' ? t('Installation des librairies…', 'Loading packages…')
+    : message === 'Installing added packages…' ? t('Installation des librairies ajoutées…', 'Installing added packages…')
+    : names ? t(`${doing === 'Loading' ? 'Chargement de' : 'Chargé :'} ${names}`, `${doing} ${names}`) : message
+}
+
 export class Kernel {
-  /** @param tree FileTree ; cwd() : répertoire de départ de Python */
+  /** @param tree FileTree; cwd(): folder Python starts in */
   constructor(doc, onStatus, {tree, cwd}) {
     Object.assign(this, {doc, onStatus, tree, cwd})
     this.status = 'off'
     this.queue = []
     this.running = null // {id, out}
-    // Un état « en cours » restauré du disque ne correspond plus à rien.
+    // A "running" state restored from disk no longer means anything.
     doc.transact(() => cellsOf(doc).forEach(c => {
       if (c.get('state')) c.set('state', null)
       if (c.get('prompt')) c.set('prompt', null)
@@ -24,7 +33,7 @@ export class Kernel {
   }
 
   start() {
-    this.setStatus('loading', 'Démarrage de Python…')
+    this.setStatus('loading', t('Démarrage de Python…', 'Starting Python…'))
     this.process = new Process('notebook', this.tree, {cwd: this.cwd(), onMessage: m => this.onMessage(m), onFail: message => this.fail(message)})
   }
 
@@ -54,13 +63,13 @@ export class Kernel {
     this.setStatus('busy')
     const code = cell.get('source').toString()
     await process.sync()
-    if (this.process !== process || this.running !== r) return // redémarré entre-temps
+    if (this.process !== process || this.running !== r) return // restarted in the meantime
     process.post({kind: 'run', cell: id, code, cwd: this.cwd()})
   }
 
   onMessage(m) {
     if (m.kind === 'ready') return this.next()
-    if (m.kind === 'loading') return this.setStatus(this.status, m.message)
+    if (m.kind === 'loading') return this.setStatus(this.status, progress(m.message))
     const r = this.running
     if (!r || r.id !== m.cell || m.kind === 'started') return
     if (m.kind === 'input') {
@@ -76,7 +85,7 @@ export class Kernel {
         cell.set('prompt', null)
         cell.set('count', m.count)
       })
-      // Comme Jupyter : une erreur annule les cellules en attente.
+      // Like Jupyter: an error cancels the waiting cells.
       if (r.out.error) this.clearQueue()
       return this.next()
     }
@@ -84,12 +93,12 @@ export class Kernel {
     this.flushTimer ??= setTimeout(() => this.flush(), FLUSH_MS)
   }
 
-  /** Question de la complétion sur les variables : promet la réponse, ou null si Python est arrêté ou occupé. */
+  /** Question from completion about the variables: promises the answer, or null if Python is stopped or busy. */
   ask(question) {
     return !this.process?.ready || this.running || this.queue.length ? Promise.resolve(null) : this.process.ask(question)
   }
 
-  /** Réponse à input(), venue du propriétaire ou du formateur. */
+  /** Answer to input(), from the owner or the trainer. */
   answer(id, text) {
     const cell = this.running?.id === id && cellById(this.doc, id)
     const prompt = cell && cell.get('prompt')
@@ -138,6 +147,6 @@ export class Kernel {
 
   fail(message) {
     this.stop()
-    this.setStatus('off', 'Erreur du noyau : ' + message)
+    this.setStatus('off', t(`Erreur du noyau : ${message}`, `Kernel error: ${message}`))
   }
 }

@@ -1,17 +1,17 @@
-# Un Python neuf pour le terminal : « python programme.py », ou l'interpréteur « >>> ». Suite de base.py, sans IPython.
+# A brand new Python for the terminal: "python program.py", or the ">>>" interpreter. Follows base.py, without IPython.
 import ast, atexit, codeop, io, linecache, traceback, types
 
-_host = sys.modules["__main__"]  # ce fichier-ci ; le programme a son propre __main__, vide
+_host = sys.modules["__main__"]  # this very file; the program has its own, empty __main__
 _main = types.ModuleType("__main__")
 _main.__builtins__ = builtins
 sys.modules["__main__"] = _main
-_shell = types.SimpleNamespace(user_ns=_main.__dict__)  # pour complete.py
+_shell = types.SimpleNamespace(user_ns=_main.__dict__)  # for complete.py
 _version = f"Python {sys.version.split()[0]}"
 
-# plt.show() affiche les figures dans le terminal, faute de fenêtre.
+# plt.show() displays the figures in the terminal, for lack of a window.
 os.environ["MPLBACKEND"] = "module://belay_figures"
 class _Figures:
-    """Rend le module belay_figures quand matplotlib le demande."""
+    """Returns the belay_figures module when matplotlib asks for it."""
     def find_spec(self, name, path=None, target=None):
         return importlib.util.spec_from_loader(name, self) if name == "belay_figures" else None
     def create_module(self, spec): return None
@@ -34,13 +34,13 @@ class _Figures:
 sys.meta_path.append(_Figures())
 
 def _report(error, *, where=True):
-    """Comme Python : l'erreur, sans nos propres lignes ; sans aucune si where est faux."""
+    """Like Python: the error, without our own lines; without any if where is false."""
     tb = _trim(error.__traceback__) if where else None
     _flush()
     sys.stderr.write("".join(traceback.format_exception(type(error), error, tb, colorize=True)))
 
 def _guard(action):
-    """Exécute le code de l'utilisateur ; rend (terminé, code de sortie)."""
+    """Runs the user's code; returns (finished, exit code)."""
     try:
         action()
         return False, 0
@@ -59,7 +59,7 @@ def _guard(action):
         _flush()
 
 def _end():
-    """Ce que fait Python en se fermant."""
+    """What Python does when closing."""
     def close():
         atexit._run_exitfuncs()
         for value in list(vars(_main).values()):
@@ -68,7 +68,7 @@ def _end():
     _guard(close)
 
 async def _program(path, argv, cwd, interactive):
-    """python programme.py arguments…"""
+    """python program.py arguments…"""
     os.makedirs(cwd, exist_ok=True)
     os.chdir(cwd)
     _network()
@@ -92,7 +92,7 @@ async def _program(path, argv, cwd, interactive):
     return status
 
 def _open():
-    """python, seul."""
+    """python, alone."""
     sys.path.insert(0, "")
     print(f'Python {_full_version} on {sys.platform}\nType "help", "copyright", "credits" or "license" for more information.')
     _flush()
@@ -100,7 +100,7 @@ def _open():
 _BLOCKS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try, ast.TryStar, ast.Match)
 
 def _check(code):
-    """Entrée : faut-il exécuter, ou aller à la ligne ? Une ligne vide termine un bloc."""
+    """Enter: run, or go to the next line? An empty line ends a block."""
     last = code.split("\n")[-1]
     indent = len(last) - len(last.lstrip())
     try:
@@ -114,12 +114,12 @@ def _check(code):
 
 _typed = 0
 async def _run(code):
-    """Une entrée de l'interpréteur. Rend le code de sortie si elle le ferme, -1 en cas d'erreur, sinon None."""
+    """An entry of the interpreter. Returns the exit code if it closes it, -1 on error, otherwise None."""
     global _typed
     name = f"<python-input-{_typed}>"
     _typed += 1
     _network()
-    linecache.cache[name] = (len(code), None, code.splitlines(True), name)  # pour montrer les lignes en cause
+    linecache.cache[name] = (len(code), None, code.splitlines(True), name)  # to show the lines at fault
     try:
         body = ast.parse(code, name).body
         parts = [compile(ast.Interactive([node]) if k == len(body) - 1 else ast.Module([node], []), name, "single" if k == len(body) - 1 else "exec", dont_inherit=True) for k, node in enumerate(body)]
@@ -135,7 +135,7 @@ async def _run(code):
             return -1
 
 async def _pip_install(names):
-    """Rend 0 si tout est installé."""
+    """Returns 0 if everything is installed."""
     import micropip
     before = {name: p.version for name, p in micropip.list().items()}
     try:

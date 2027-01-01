@@ -1,4 +1,4 @@
-"""Notebook du formateur : suivi en direct, et copie en lecture seule gardée par chaque apprenant."""
+"""Trainer's notebook: followed live, and read-only copy kept by each learner."""
 import os
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -18,7 +18,7 @@ with site() as (browser, url):
     prof.get_by_role("button", name="Accepter").click(timeout=45_000)
     item = alice.locator(".item", has_text="Cours"); expect(alice.get_by_role("tab", name="Formateur, un fichier en direct")).to_be_visible(timeout=15_000); side(alice, "Formateur"); item.wait_for(timeout=15_000); expect(item.locator("small")).to_have_text("en direct")
     def type_at_end(i, text): cell(prof, i).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type(text)
-    type_at_end(1, "  # tapé en direct"); prof.wait_for_timeout(1000)  # Alice n'a même pas ouvert le notebook
+    type_at_end(1, "  # tapé en direct"); prof.wait_for_timeout(1000)  # Alice has not even opened the notebook
     prof_url = prof.url; prof.goto("about:blank")
     step("Alice a suivi sans ouvrir ; le formateur est parti")
 

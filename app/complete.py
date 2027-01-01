@@ -1,5 +1,5 @@
-# Ce que seul Python sait pour compléter le code : variables vivantes, colonnes, clés et fichiers.
-# Le reste vient de l'analyse du texte (app/analyzer.js). Rien n'est exécuté ici, pas même une propriété.
+# What only Python knows to complete the code: live variables, columns, keys and files.
+# The rest comes from the text analysis (app/analyzer.js). Nothing is executed here, not even a property.
 import inspect, json, os, re, types
 
 _CHAIN = re.compile(r"""[^\W\d]\w*(?:\.[^\W\d]\w*|\[(?:"[^"\n]*"|'[^'\n]*'|\d+)\])*""")
@@ -8,7 +8,7 @@ def _is_frame(value):
     return type(value).__name__ == "DataFrame" and hasattr(type(value), "columns")
 
 def _last_expression(text):
-    """« x = df[df.a > 3].head() » donne « df[df.a > 3].head() »."""
+    """"x = df[df.a > 3].head()" gives "df[df.a > 3].head()"."""
     i, depth = len(text), 0
     while i:
         c = text[i - 1]
@@ -24,7 +24,7 @@ def _last_expression(text):
     return text[i:]
 
 def _look(expression):
-    """Valeur d'un nom, d'un attribut ou d'un élément déjà calculés ; None sinon."""
+    """Value of a name, an attribute or an item already computed; None otherwise."""
     live = _shell.user_ns
     if not _CHAIN.fullmatch(expression):
         return None
@@ -51,14 +51,14 @@ def _look(expression):
     return value
 
 def _keys(before):
-    """Colonnes ou clés désignées par la chaîne en cours : df["…, df[["a", "…, df.loc[:, "…, sns.boxplot(df, x="…"""
+    """Columns or keys meant by the string being typed: df["…, df[["a", "…, df.loc[:, "…, sns.boxplot(df, x="…"""
     inside = re.search(r"""\[\s*(?:\[\s*)?(?:(?:"[^"]*"|'[^']*'|:)\s*,\s*)*$""", before)
     if inside:
         expression = _last_expression(before[:inside.start()].rstrip()).removesuffix(".loc")
         value = _look(expression)
         if type(value) is dict:
             return list(value)
-        root = re.match(r"\w+", expression)  # df[df.a > 3].head()["… : les colonnes de df
+        root = re.match(r"\w+", expression)  # df[df.a > 3].head()["…: the columns of df
         value = value if value is not None else _look(root[0]) if root else None
         return list(value.columns) if _is_frame(value) else None
     called = re.search(r"([\w.]+)\(([^()]*)$", before)
@@ -82,7 +82,7 @@ def _kind(value):
         else "method" if isinstance(value, types.MethodType) else "function" if callable(value) and hasattr(value, "__name__") else "variable")
 
 def _question(text):
-    """Rend une liste de [nom, nature]."""
+    """Returns a list of [name, kind]."""
     q = json.loads(text)
     found = []
     if q["string"]:

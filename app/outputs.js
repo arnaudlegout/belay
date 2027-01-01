@@ -1,11 +1,12 @@
-// Affichage des sorties. Elles peuvent venir d'un autre navigateur : aucun script n'est jamais exécuté.
+// Display of the outputs. They may come from another browser: no script is ever executed.
+import {t} from './lang.js'
 import {DOMPurify} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
 import {markdown} from './markdown.js'
 
 const COLORS = ['#3b4252', '#c0392b', '#23803c', '#9a6700', '#2456b3', '#8e3aa8', '#0f7b86', '#6b7280']
 
-/** Convertit les séquences ANSI (tracebacks IPython) en <span> colorés. */
+/** Converts ANSI sequences (IPython tracebacks) into coloured <span>s. */
 function ansi(text) {
   const root = document.createDocumentFragment()
   let color = null, bold = false
@@ -39,7 +40,7 @@ function ansi(text) {
 function xterm(n) {
   if (n >= 232) return COLORS[7]
   const c = n - 16
-  // Assombri pour rester lisible sur fond clair.
+  // Darkened to stay readable on a light background.
   const level = v => Math.round((v ? v * 40 + 55 : 0) * 0.65)
   return `rgb(${level(Math.floor(c / 36))},${level(Math.floor(c / 6) % 6)},${level(c % 6)})`
 }
@@ -52,11 +53,11 @@ thead th{border-bottom:1px solid #cdd3df}
 tbody tr:nth-child(even){background:#f6f7fb}
 tbody th{color:#5c6475;font-weight:600}`
 
-/** HTML riche (DataFrame, Styler…) : iframe sans script, sans réseau, isolée de la page. */
+/** Rich HTML (DataFrame, Styler…): iframe without script, without network, isolated from the page. */
 function htmlFrame(html) {
   const csp = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
-  const frame = h('iframe', {className: 'html-output', title: 'Sortie HTML'})
-  frame.setAttribute('sandbox', 'allow-same-origin') // sans allow-scripts ; same-origin sert à mesurer la hauteur
+  const frame = h('iframe', {className: 'html-output', title: t('Sortie HTML', 'HTML output')})
+  frame.setAttribute('sandbox', 'allow-same-origin') // no allow-scripts; same-origin is there to measure the height
   frame.addEventListener('load', () => {
     const body = frame.contentDocument?.body
     if (body) frame.style.height = Math.min(body.scrollHeight + 18, 640) + 'px'

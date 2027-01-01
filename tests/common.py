@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright, expect
 
 @contextlib.contextmanager
 def site():
-    http.server.ThreadingHTTPServer.request_queue_size = 128  # 5 par défaut : Windows refuse alors des fichiers quand la machine est chargée
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # 5 by default: Windows then refuses files when the machine is busy
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as p:
@@ -20,8 +20,8 @@ def site():
 T0 = time.time()
 def step(msg): print(f"[{time.time()-T0:5.1f}s] {msg}")
 
-# Les sélecteurs de Chrome ne se pilotent pas : ils rendent ici un répertoire du navigateur (OPFS), qui a la même interface.
-# window.picks note les identifiants demandés. choose_dir et choose_text préparent ce que l'utilisateur va choisir.
+# Chrome's pickers cannot be driven: here they return a browser folder (OPFS), which has the same interface.
+# window.picks notes the requested identifiers. choose_dir and choose_text prepare what the user is going to choose.
 PICKERS = """(() => {
   const dir = async name => (await navigator.storage.getDirectory()).getDirectoryHandle(name, {create: true})
   const first = async (id, name) => { (window.picks ??= []).push(id); for await (const e of (await dir(name)).values()) return e; throw new DOMException('', 'AbortError') }
@@ -66,23 +66,23 @@ def open_file(page, name, content):
     page.locator(".nb-head h2", has_text=name.removesuffix(".ipynb")).wait_for()
 
 def act(page, title, action):
-    """Menu ⋯ d'un notebook ou d'un répertoire."""
+    """⋯ menu of a notebook or a folder."""
     page.get_by_role("button", name=f"Actions : {title}", exact=True).click()
     page.get_by_role("menuitem", name=action, exact=True).click()
 
 def side(page, name):
-    """Onglet de la barre de gauche : Notebooks, Apprenants, Mes notebooks, Formateur."""
+    """Sidebar tab: Notebooks, Apprenants, Mes notebooks, Formateur."""
     page.get_by_role("tab", name=__import__("re").compile(f"^{name}")).click()
 
 def arrived(page, name):
-    """Le fichier est dans la barre de gauche, et son contenu est arrivé."""
+    """The file is in the sidebar, and its content has arrived."""
     expect(page.locator(".panel:visible .item", has_text=name).filter(has_not_text="en route")).to_have_count(1, timeout=20_000)
 def save_open(page):
-    """Télécharge le fichier ouvert, par le bouton à côté de son titre."""
+    """Downloads the open file, with the button next to its title."""
     with page.expect_download() as dl: page.locator(".nb-head").get_by_role("button", name=__import__("re").compile(r"^Télécharger \(")).click()
     return dl.value.suggested_filename, pathlib.Path(dl.value.path()).read_bytes()
 def fetch_file(page, item):
-    """Un clic sur un fichier sans éditeur le télécharge : (nom, contenu)."""
+    """A click on a file without an editor downloads it: (name, content)."""
     with page.expect_download(timeout=15_000) as dl: item.click()
     return dl.value.suggested_filename, pathlib.Path(dl.value.path()).read_bytes()
 def cell(page, i): return page.locator(".cells .cell").nth(i)
@@ -90,39 +90,39 @@ def run(page, i): cell(page, i).locator(".run").click()
 def done(page, i, timeout=60_000):
     expect(cell(page, i).locator(".count")).to_have_text(__import__("re").compile(r"\[\d+\]"), timeout=timeout)
 
-# --- terminal d'un fichier Python ---
+# --- terminal of a Python file ---
 PLAY = "Exécuter le fichier Python"
 def printed(page): return page.locator(".terminal-entry").last.locator(".terminal-out")
 def shell_ready(page, timeout=90_000): expect(page.locator(".terminal-line")).to_have_attribute("data-state", "", timeout=timeout)
 def play(page, press=None):
-    """Lance le fichier ouvert, par le bouton ▷ ou press() ; rend ce qu'il affiche."""
+    """Runs the open file, with the ▷ button or press(); returns what it displays."""
     before = page.locator(".terminal-entry").count()
     press() if press else page.get_by_role("button", name=PLAY).click()
     expect(page.locator(".terminal-entry")).to_have_count(before + 1); shell_ready(page); return printed(page).inner_text().strip()
 def command(page, line, wait=True, timeout=90_000):
-    """Tape une ligne dans le terminal ; rend ce qu'elle affiche."""
+    """Types a line in the terminal; returns what it displays."""
     page.locator(".terminal-input .cm-content").click(); page.keyboard.insert_text(line); page.wait_for_timeout(30); page.keyboard.press("Enter")
     if wait: page.wait_for_timeout(120); shell_ready(page, timeout); return printed(page).inner_text().strip()
 
-# --- complétion ---
+# --- completion ---
 def labels(page, timeout=6_000):
-    """Propositions affichées, dans l'ordre."""
+    """Suggestions on screen, in order."""
     try: page.locator(".cm-tooltip-autocomplete li").first.wait_for(timeout=timeout)
     except Exception: return []
     return page.locator(".cm-tooltip-autocomplete .cm-completionLabel").all_inner_texts()
 def write(page, i, code):
-    """Remplace le code d'une cellule d'un bloc, sauf le dernier caractère, qui est frappé."""
+    """Replaces the code of a cell in one go, except the last character, which is typed."""
     kb = page.keyboard
     cell(page, i).locator(".cm-content").click(); kb.press("Control+a"); kb.press("Delete")
     if code[:-1]: kb.insert_text(code[:-1])
     page.wait_for_timeout(120); kb.type(code[-1])
 def text(page, i): return "\n".join(cell(page, i).locator(".cm-line").all_inner_texts()).replace("\u200b", "").replace("\xa0", " ")
 def completes(page, i, cases, check):
-    """cases : (code, propositions attendues, propositions interdites)"""
+    """cases: (code, expected suggestions, forbidden suggestions)"""
     for code, wanted, banned in cases:
         write(page, i, code)
         got = labels(page, 6_000 if wanted else 900)
-        for _ in range(20):  # d'abord les mots simples, puis la réponse complète
+        for _ in range(20):  # first the plain words, then the full answer
             if all(w in got for w in wanted) or not wanted: break
             page.wait_for_timeout(100); got = labels(page)
         check(repr(code[-60:]), all(w in got for w in wanted) and not any(b in got for b in banned), got[:14])

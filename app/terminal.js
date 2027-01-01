@@ -1,6 +1,6 @@
-// Terminal d'un fichier Python : le petit shell (app/shell.js), et les Python qu'il lance, chacun neuf comme dans un vrai terminal.
-// Ce qui s'affiche est dans le document du fichier, à part de son texte : le formateur le voit chez un apprenant, et chacun le voit en direct.
-//   terminal : [{id, mode, prompt, input, outputs, state, ask, error}]   shell : {prompt, mode, history}
+// Terminal of a Python file: the small shell (app/shell.js), and the Pythons it starts, each brand new as in a real terminal.
+// What is displayed is in the document of the file, apart from its text: the trainer sees it on a learner's side, and everyone sees it live.
+//   terminal: [{id, mode, prompt, input, outputs, state, ask, error}]   shell: {prompt, mode, history}
 import {Y} from '../vendor/belay-vendor.js'
 import {FLUSH_MS} from './kernel.js'
 import {newId} from './notebook.js'
@@ -8,14 +8,14 @@ import {installedPackages} from './preload.js'
 import {Output, Process} from './process.js'
 import {Problem, Shell, help, parse, quoted} from './shell.js'
 
-/** Ce qu'envoie le bouton ▷ : lancer ce fichier. */
+/** What the ▷ button sends: run this file. */
 export const RUN_FILE = '\0'
-const KEPT = 200 // commandes gardées à l'écran et dans l'historique
-const PATIENCE_MS = 1500 // un programme qui ignore Ctrl+C est arrêté de force
+const KEPT = 200 // commands kept on screen and in the history
+const PATIENCE_MS = 1500 // a program that ignores Ctrl+C is stopped by force
 const ENDING = /^\s*(exit|quit)\s*(\(\s*\))?\s*;?\s*$/
 
-const added = new Set() // « pip install », pour tous les terminaux de la page
-let spare = null // un Python prêt d'avance : un programme simple part aussitôt
+const added = new Set() // "pip install", for all the terminals of the page
+let spare = null // a Python ready in advance: a simple program starts at once
 const failSpare = {onFail: message => console.warn('terminal', message)}
 function prewarm(tree) {
   if (spare && !spare.dead) return
@@ -32,15 +32,15 @@ export const entriesOf = doc => doc.getArray('terminal')
 export const shellOf = doc => doc.getMap('shell')
 
 export class Terminal {
-  /** @param tree FileTree ; cwd() : répertoire du fichier ; path() : son chemin */
+  /** @param tree FileTree; cwd(): folder of the file; path(): its path */
   constructor(doc, onStatus, {tree, cwd, path}) {
     Object.assign(this, {doc, onStatus, tree, path, entries: entriesOf(doc), shared: shellOf(doc)})
     this.shell = new Shell({tree, home: cwd, confirm: question => this.question(question)})
     this.shell.self = path
-    this.mode = 'shell' // ou python, ipython : l'interpréteur ouvert
+    this.mode = 'shell' // or python, ipython: the open interpreter
     this.running = null // {id, entry, out}
     this.process = null
-    // Ce qui tournait avant un rechargement ne tourne plus.
+    // What was running before a reload no longer is.
     doc.transact(() => this.entries.forEach(e => {
       if (e.get('state')) e.set('state', null)
       if (e.get('ask')) e.set('ask', null)
@@ -55,7 +55,7 @@ export class Terminal {
   share(key, value) {
     if (JSON.stringify(this.shared.get(key)) !== JSON.stringify(value)) this.shared.set(key, value)
   }
-  /** L'invite suivante. */
+  /** The next prompt. */
   showPrompt() {
     this.doc.transact(() => {
       this.share('mode', this.mode)
@@ -63,13 +63,13 @@ export class Terminal {
     })
   }
 
-  /** Le fichier vient de s'ouvrir à l'écran. */
+  /** The file has just been opened on screen. */
   prepare() {
     if (!this.running) this.showPrompt()
     prewarm(this.tree)
   }
 
-  // --- une ligne ---
+  // --- a line ---
   async run(line) {
     if (this.running) return
     if (line === RUN_FILE) {
@@ -78,7 +78,7 @@ export class Terminal {
       line = this.mode === 'ipython' ? `%run ${file}` : `python ${file}`
     }
     line = String(line).replace(/\r\n?/g, '\n')
-    // Plusieurs lignes collées dans le shell : autant de commandes.
+    // Several lines pasted into the shell: as many commands.
     if (this.mode === 'shell' && line.trim().includes('\n')) {
       for (const one of line.split('\n').filter(l => l.trim())) if ((await this.run(one)) === null) break
       return
@@ -96,7 +96,7 @@ export class Terminal {
       this.print(`${e.message}\n`, 'stderr')
       status = 1
     }
-    if (this.running !== r) return null // arrêté de force
+    if (this.running !== r) return null // stopped by force
     this.finish(status)
     return status
   }
@@ -182,7 +182,7 @@ export class Terminal {
   }
 
   // --- Python ---
-  /** Un Python neuf, pour une seule tâche ; il reste ouvert après « python -i ». */
+  /** A brand new Python, for a single task; it stays open after "python -i". */
   async launch(order) {
     this.setStatus('loading', 'Starting Python…')
     const process = this.adopt(takePython(this.tree)), {interactive} = order
@@ -214,7 +214,7 @@ export class Terminal {
     return process
   }
 
-  /** Promet la fin de ce qu'on lui demande : {status, count}, avec killed s'il a fallu l'arrêter. */
+  /** Promises the end of what it is asked: {status, count}, with killed if it had to be stopped. */
   async order(message) {
     const {process, running} = this
     process.calm()
@@ -226,10 +226,10 @@ export class Terminal {
     })
   }
 
-  /** Une entrée de l'interpréteur ouvert. */
+  /** An entry of the open interpreter. */
   async feed(line) {
     if (ENDING.test(line)) return this.close(), 0
-    if (/^\s*clear\s*$/.test(line)) return (this.running.erased = true), 0 // aussi Ctrl+L
+    if (/^\s*clear\s*$/.test(line)) return (this.running.erased = true), 0 // Ctrl+L too
     this.setStatus('busy')
     const {count, status, killed} = await this.order({kind: 'run', code: line})
     if (killed) return status
@@ -238,7 +238,7 @@ export class Terminal {
     return status ?? (count < 0 ? 1 : 0)
   }
 
-  /** Referme l'interpréteur : ses variables sont perdues. */
+  /** Closes the interpreter: its variables are lost. */
   close() {
     this.drop(this.process)
     this.mode = 'shell'
@@ -264,7 +264,7 @@ export class Terminal {
     if (m.kind === 'started') return this.setStatus('busy')
     if (m.kind === 'done') return r.resolve(m)
     if (m.kind === 'input') {
-      // Seule la dernière ligne de la question reste devant la réponse.
+      // Only the last line of the question stays in front of the answer.
       const cut = m.prompt.lastIndexOf('\n') + 1
       this.print(m.prompt.slice(0, cut))
       this.flush()
@@ -274,14 +274,14 @@ export class Terminal {
     this.flushTimer ??= setTimeout(() => this.flush(), FLUSH_MS)
   }
 
-  /** Question du shell lui-même : promet la réponse, ou null si Ctrl+C. */
+  /** Question from the shell itself: promises the answer, or null on Ctrl+C. */
   question(text) {
     this.flush()
     this.running.entry.set('ask', {text, hidden: false})
     return new Promise(resolve => (this.running.reply = resolve))
   }
 
-  /** Réponse à input() ou à une question du shell, venue du propriétaire ou du formateur. */
+  /** Answer to input() or to a question from the shell, from the owner or the trainer. */
   answer(id, text) {
     const r = this.running, ask = r?.id === id && r.entry.get('ask')
     if (!ask) return
@@ -309,7 +309,7 @@ export class Terminal {
       if (text) this.print(text + '\n', 'stderr')
       this.lost(130)
     }
-    // Dans un interpréteur, on n'arrête jamais de force : ses variables seraient perdues. « Repartir à neuf » le fait.
+    // In an interpreter, we never stop by force: its variables would be lost. "Restart the terminal" does it.
     if (!process.interrupt(() => this.running === r)) kill(interpreter ? 'This browser can only stop the program by closing the interpreter: its variables are lost.' : '')
     else if (!interpreter) setTimeout(kill, PATIENCE_MS)
   }
@@ -318,7 +318,7 @@ export class Terminal {
     this.doc.transact(() => this.entries.delete(0, this.entries.length - (this.running ? 1 : 0)))
   }
 
-  /** « Repartir à neuf » : tout s'arrête et s'efface ; l'historique des commandes reste. */
+  /** "Restart the terminal": everything stops and is cleared; the command history stays. */
   restart() {
     this.stop()
     this.shell.place = null
@@ -326,7 +326,7 @@ export class Terminal {
     this.prepare()
   }
 
-  /** Le fichier s'en va, ou l'on repart à neuf. */
+  /** The file is going away, or we start afresh. */
   stop() {
     this.flush()
     const r = this.running
@@ -341,7 +341,7 @@ export class Terminal {
     this.rest()
   }
 
-  /** {shell: ligne} : ce que propose Tab ; {check: code} : le code tapé est-il complet ? Sinon, question de la complétion. */
+  /** {shell: line}: what Tab suggests; {check: code}: is the typed code complete? Otherwise, a question from completion. */
   ask(question) {
     if (this.running) return Promise.resolve(null)
     if (this.mode === 'shell') return Promise.resolve('shell' in question ? this.shell.complete(question.shell) : null)

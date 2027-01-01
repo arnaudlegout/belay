@@ -1,4 +1,4 @@
-"""Douze apprenants : délai d'arrivée, et aucune connexion entre eux."""
+"""Twelve learners: arrival time, and no connection between them."""
 import os
 from common import *
 N = 12
@@ -17,7 +17,7 @@ with site() as (browser, url):
     for i in range(N):
         p = new_page(browser, f"A{i}", problems)
         p.add_init_script(SPY)
-        p.add_init_script("Object.defineProperty(navigator, 'serviceWorker', {value: undefined})")  # pas de préchargement ici
+        p.add_init_script("Object.defineProperty(navigator, 'serviceWorker', {value: undefined})")  # no preloading here
         p.goto(invite, wait_until="domcontentloaded")
         p.get_by_label("Votre prénom").fill(f"Apprenant {i:02}"); p.get_by_role("button", name="Entrer").click()
         pages.append(p)
@@ -29,7 +29,7 @@ with site() as (browser, url):
     step("12 acceptés")
     for p in pages: p.locator(".nb-head h2", has_text="Exercice").wait_for(timeout=20_000)
     step("12 notebooks reçus")
-    # Douze connectés et douze appels : tout tient dans l'onglet, sans repousser le reste
+    # Twelve connected and twelve calls: everything fits in the tab, without pushing the rest away
     for x in pages: x.get_by_role("button", name="Demander de l’aide").click()
     learners = prof.get_by_role("tab", name="Apprenants"); expect(learners.locator(".calls")).to_have_text("12", timeout=10_000); expect(learners.locator(".present")).to_have_text("12/12")
     grip = prof.locator(".resizer"); grip.press("ArrowLeft"); assert prof.locator(".sidebar").evaluate("e => e.offsetWidth") == 304

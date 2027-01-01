@@ -1,8 +1,8 @@
-// Analyse du code Python : Pyright, le moteur libre sur lequel repose IntelliSense dans VS Code (version basedpyright).
-// Ce worker lui fournit les fichiers des librairies, lus dans les paquets que Belay télécharge déjà pour Python.
+// Python code analysis: Pyright, the free engine behind IntelliSense in VS Code (basedpyright edition).
+// This worker feeds it the library files, read from the packages Belay already downloads for Python.
 const SOURCE = /\.pyi?$|\/py\.typed$/
 
-/** Lit les sources Python d'un paquet .whl (un zip). */
+/** Reads the Python sources of a .whl package (a zip). */
 async function sources(url) {
   const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer())
   const view = new DataView(bytes.buffer)
@@ -24,7 +24,7 @@ async function sources(url) {
 
 addEventListener('message', async ({data}) => {
   const say = message => dispatchEvent(new MessageEvent('message', {data: message}))
-  const libraries = await Promise.all(data.wheels.map(url => sources(url).catch(e => (console.info('analyse : paquet absent', url, e), {}))))
+  const libraries = await Promise.all(data.wheels.map(url => sources(url).catch(e => (console.info('analysis: package missing', url, e), {}))))
   importScripts(data.pyright)
   say({type: 'browser/boot', mode: 'foreground'})
   const settings = {extraPaths: ['/libs'], typeCheckingMode: 'off', pythonVersion: data.python}

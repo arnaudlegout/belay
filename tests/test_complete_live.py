@@ -1,4 +1,4 @@
-"""Complétion avec les variables vivantes, pendant un calcul, et chez un apprenant."""
+"""Completion with the live variables, during a computation, and in a learner's notebook."""
 import os
 from common import *
 problems = []

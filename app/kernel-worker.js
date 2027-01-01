@@ -1,5 +1,5 @@
-// Un Python dans un Web Worker. mode : 'notebook' (IPython et les librairies usuelles), 'ipython' (le même, pour le terminal)
-// ou 'python' (un Python nu, pour un seul programme ou l'interpréteur « >>> »). Les librairies absentes sont installées quand le code les importe.
+// A Python in a Web Worker. mode: 'notebook' (IPython and the usual libraries), 'ipython' (the same, for the terminal)
+// or 'python' (a bare Python, for a single program or the ">>>" interpreter). Missing libraries are installed when the code imports them.
 import {PYODIDE, PRELOAD, WHEELS} from './config.js'
 
 const PARTS = {notebook: ['base.py', 'kernel.py', 'complete.py'], ipython: ['base.py', 'kernel.py', 'complete.py'], python: ['base.py', 'process.py', 'complete.py']}
@@ -9,13 +9,13 @@ let pyodide, python, interrupts, answers, home, current = null
 
 self.belayEmit = (kind, json) => postMessage({kind, cell: current, ...JSON.parse(json)})
 
-// interrupts : [signal, accusé de réception]
+// interrupts: [signal, acknowledgement]
 self.belayInterrupted = () => {
   interrupts[0] = 0
   interrupts[1] = 1
 }
 
-/** Bloque Python jusqu'à la réponse de la page ; null si le calcul est interrompu. */
+/** Blocks Python until the page answers; null if the computation is interrupted. */
 self.belayInput = (prompt, hidden) => {
   if (!answers) throw new Error('input() needs a recent browser (Chrome, Edge or Firefox)')
   const flag = new Int32Array(answers, 0, 2)
@@ -31,7 +31,7 @@ self.belayInput = (prompt, hidden) => {
 }
 
 const clock = self.crossOriginIsolated ? new Int32Array(new SharedArrayBuffer(4)) : null
-/** Attend : 'fini', 'arrêt' si l'on demande un arrêt entre-temps, ou null si ce navigateur ne sait pas faire. */
+/** Waits: 'done', 'stopped' if a stop is requested meanwhile, or null if this browser cannot do it. */
 self.belaySleep = seconds => {
   if (!clock || !interrupts) return null
   const end = performance.now() + seconds * 1000
@@ -39,10 +39,10 @@ self.belaySleep = seconds => {
     Atomics.wait(clock, 0, 0, Math.min(left, 100))
     if (interrupts[0] === 2) {
       self.belayInterrupted()
-      return 'arrêt'
+      return 'stopped'
     }
   }
-  return 'fini'
+  return 'done'
 }
 
 async function boot({mode, interruptBuffer, inputBuffer, cwd}) {
@@ -51,7 +51,7 @@ async function boot({mode, interruptBuffer, inputBuffer, cwd}) {
   const {loadPyodide} = await import(PYODIDE + 'pyodide.mjs')
   pyodide = await loadPyodide({indexURL: PYODIDE})
   if (PACKAGES[mode].length) {
-    postMessage({kind: 'loading', message: mode === 'notebook' ? 'Installation des librairies…' : 'Loading packages…'})
+    postMessage({kind: 'loading', message: 'Loading packages…'})
     await pyodide.loadPackage(PACKAGES[mode], {messageCallback() {}})
   }
   for (const name of PARTS[mode]) await pyodide.runPythonAsync(await (await fetch(new URL('./' + name, import.meta.url))).text(), {filename: name})
@@ -69,11 +69,11 @@ async function loadImports(code, script) {
   proxy.destroy?.()
   if (!names.length) return
   const wheels = names.filter(n => WHEELS[n] && !pyodide.loadedPackages[n])
-  await pyodide.loadPackagesFromImports([...names, ...(wheels.length ? ['numpy', 'pandas', 'matplotlib'] : [])].map(n => 'import ' + n).join('\n'), options) // seaborn s'appuie sur elles
+  await pyodide.loadPackagesFromImports([...names, ...(wheels.length ? ['numpy', 'pandas', 'matplotlib'] : [])].map(n => 'import ' + n).join('\n'), options) // seaborn relies on them
   if (wheels.length) await pyodide.loadPackage(wheels.map(n => WHEELS[n]), options)
 }
 
-/** Paquets ajoutés par « pip install » dans cette page : chaque nouveau Python les reprend. */
+/** Packages added by "pip install" in this page: each new Python gets them too. */
 async function loadInstalled(names) {
   if (!names?.length) return
   say('Installing added packages…')
@@ -90,7 +90,7 @@ function receive({files, removed}) {
   python('_received')(JSON.stringify([files.filter(f => f.notebook).map(f => f.path), [...files.map(f => f.path), ...removed]]))
 }
 
-/** Remet à la page les fichiers que le code a créés, modifiés ou supprimés. */
+/** Hands the page the files that the code has created, changed or deleted. */
 function report() {
   const [changed, removed] = JSON.parse(python('_changes')())
   if (!changed.length && !removed.length) return
@@ -104,27 +104,27 @@ function answer({id, question}) {
     const {check} = JSON.parse(question)
     result = check === undefined ? JSON.parse(python('_question')(question)) : python('_check')(check).toJs()
   } catch (e) {
-    console.info('complétion', e)
+    console.info('completion', e)
   }
   postMessage({kind: 'answered', id, result})
 }
 
-/** Ce que l'on peut demander ; rend ce qui accompagne « done ». */
+/** What can be asked; returns what goes along with "done". */
 const ORDERS = {
-  /** Une cellule, ou une entrée d'un interpréteur. Sans cwd, Python reste où il est. */
+  /** A cell, or an entry of an interpreter. Without cwd, Python stays where it is. */
   async run({code, cwd}) {
-    if (cwd && cwd !== home) python('_enter')(home = cwd) // répertoire renommé, ou notebook déplacé
+    if (cwd && cwd !== home) python('_enter')(home = cwd) // renamed folder, or moved notebook
     await prepared(() => loadImports(code))
     return {count: await interruptible(() => python('_run')(code))}
   },
-  /** Ouvre l'interpréteur. */
+  /** Opens the interpreter. */
   async open({cwd, packages}) {
     await prepared(() => loadInstalled(packages))
     pyodide.FS.mkdirTree(cwd)
     pyodide.FS.chdir(cwd)
     python('_open')()
   },
-  /** python programme.py */
+  /** python program.py */
   async program({path, argv, cwd, interactive, packages}) {
     await prepared(() => loadInstalled(packages))
     await prepared(() => loadImports(pyodide.FS.readFile(path, {encoding: 'utf8'}), path))
@@ -149,10 +149,10 @@ async function prepared(load) {
   }
 }
 
-/** Actif seulement pendant le code de l'utilisateur : un arrêt demandé pendant la préparation reste dans le tampon et s'applique ici, au lieu de se perdre dans nos propres fonctions. */
+/** Active only during the user's code: a stop requested during the preparation stays in the buffer and applies here, instead of getting lost in our own functions. */
 async function interruptible(run) {
   postMessage({kind: 'started', cell: current})
-  // Un arrêt qui échappe à notre code (Ctrl+C répété) remonte jusqu'ici sans que l'appel se termine : sans cela, le calcul ne finirait jamais.
+  // A stop that escapes our code (repeated Ctrl+C) gets here without the call ever ending: otherwise, the computation would never finish.
   let escape
   const escaped = new Promise((_, reject) => {
     escape = e => e.reason?.type === 'KeyboardInterrupt' && (e.preventDefault(), reject(e.reason))
@@ -181,7 +181,7 @@ onmessage = ({data}) => {
     } catch (e) {
       if (data.kind === 'boot') postMessage({kind: 'fatal', message: String(e.message || e)})
       else {
-        // Interruption arrivée en dehors du code utilisateur, ou panne du noyau.
+        // Interruption outside of the user's code, or kernel failure.
         postMessage({kind: 'error', cell: current, ename: e.type || 'KernelError', evalue: '', traceback: [String(e.message || e)]})
         postMessage({kind: 'done', cell: current, count: null, status: 1})
       }

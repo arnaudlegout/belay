@@ -1,14 +1,14 @@
-// Remplit le cache du navigateur avec l'environnement Python : le service worker garde chaque fichier.
+// Fills the browser cache with the Python environment: the service worker keeps each file.
 import {PYODIDE, PRELOAD, ON_DEMAND, WHEELS, PYRIGHT, STUBS, RUFF} from './config.js'
 
-/** Paquets de Python et leurs dépendances : {lock, names}. */
+/** Python packages and their dependencies: {lock, names}. */
 async function packages(wanted) {
   const lock = await (await fetch(PYODIDE + 'pyodide-lock.json')).json()
   const names = new Set()
   const visit = raw => {
-    // Les dépendances sont parfois notées prompt_toolkit pour prompt-toolkit.
+    // Dependencies are sometimes written prompt_toolkit for prompt-toolkit.
     const n = raw.toLowerCase().replace(/[-_.]+/g, '-')
-    if (!lock.packages[n]) console.warn('préchargement : paquet inconnu', raw)
+    if (!lock.packages[n]) console.warn('preload: unknown package', raw)
     if (names.has(n) || !lock.packages[n]) return
     names.add(n)
     lock.packages[n].depends.forEach(visit)
@@ -17,7 +17,7 @@ async function packages(wanted) {
   return {lock, names}
 }
 
-/** « pip list » : ce que l'on peut importer sans rien installer, et ce que l'on a ajouté. */
+/** "pip list": what can be imported without installing anything, and what has been added. */
 export async function installedPackages(added) {
   const {lock, names} = await packages([...PRELOAD, ...ON_DEMAND])
   const list = new Map([...names].map(n => [lock.packages[n].name, lock.packages[n].version]))
@@ -34,7 +34,7 @@ export async function preload(onProgress) {
   if (!navigator.serviceWorker?.controller) return
   const {lock, names} = await packages([...PRELOAD, ...ON_DEMAND])
   const urls = [
-    new URL('./kernel-worker.js', import.meta.url).href, // sinon absent tant que rien n'a été exécuté
+    new URL('./kernel-worker.js', import.meta.url).href, // otherwise absent until something has been run
     ...['base.py', 'kernel.py', 'process.py', 'complete.py', 'analyzer-worker.js'].map(f => new URL('./' + f, import.meta.url).href),
     ...['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip'].map(f => PYODIDE + f),
     ...[...names].map(n => new URL(lock.packages[n].file_name, PYODIDE).href),
@@ -49,7 +49,7 @@ export async function preload(onProgress) {
         await r.arrayBuffer()
       } catch (e) {
         failed++
-        console.warn('préchargement', e)
+        console.warn('preload', e)
       }
       onProgress(++done, total, failed)
     }

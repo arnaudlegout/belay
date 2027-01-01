@@ -1,4 +1,4 @@
-"""Deuxième visite : ni téléchargement, ni réseau nécessaires."""
+"""Second visit: neither download nor network needed."""
 from common import *
 problems = []
 with site() as (browser, url):
@@ -11,7 +11,7 @@ with site() as (browser, url):
     alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click()
     prof.get_by_role("button", name="Accepter").click(timeout=45_000)
     alice.locator(".nb-head h2", has_text="TP").wait_for(timeout=10_000)
-    for _ in range(120):  # le téléchargement démarre un peu après l'entrée
+    for _ in range(120):  # the download starts a little after the entrance
         if alice.evaluate("caches.open('belay-python').then(c => c.keys()).then(k => k.length)") > 20: break
         alice.wait_for_timeout(500)
     else: raise SystemExit("ÉCHEC : Python n'est pas téléchargé d'avance")

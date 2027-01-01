@@ -1,4 +1,4 @@
-// Modèle d'une nouvelle formation : EspaceProf, EspaceFormation et Exos.
+// Template of a new course: EspaceProf, EspaceFormation and Exos.
 const IMPORTS = `import sys
 
 import numpy as np

@@ -1,4 +1,4 @@
-"""Un clic ouvre tout fichier, importé ou non : .csv en couleurs, encodage d'origine gardé, images ; et tout se montre en direct."""
+"""A click opens any file, imported or not: .csv in colours, original encoding kept, images; and everything can be shown live."""
 import base64, os, tempfile
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -9,7 +9,7 @@ def check(label, ok, seen=""):
 tmp = tempfile.TemporaryDirectory(); root = pathlib.Path(tmp.name) / "TP"; root.mkdir()
 def write_file(name, data): (root / name).parent.mkdir(exist_ok=True); (root / name).write_bytes(data)
 BIG = b"n;texte\r\n" + b"".join(b"%d;ligne %d\r\n" % (k, k) for k in range(80_000))
-PNG, WIDE = (base64.b64decode(x) for x in ("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEElEQVR4nGMwaHgARAwoFABeZQlhSlPFVgAAAABJRU5ErkJggg==", "iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAEElEQVR4nGMwaHgAQQxYWADM3g4RVTBFAAAAAABJRU5ErkJggg=="))  # 2 x 3 et 3 x 3
+PNG, WIDE = (base64.b64decode(x) for x in ("iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEElEQVR4nGMwaHgARAwoFABeZQlhSlPFVgAAAABJRU5ErkJggg==", "iVBORw0KGgoAAAANSUhEUgAAAAMAAAADCAIAAADZSiLoAAAAEElEQVR4nGMwaHgAQQxYWADM3g4RVTBFAAAAAABJRU5ErkJggg=="))  # 2 x 3 and 3 x 3
 EXCEL = "ville;prix\r\nNîmes;3\r\n".encode("cp1252")
 write_file("nb.ipynb", notebook(("code", "1"))); write_file("data/ventes.csv", 'ville,"prix, TTC",n\nNice,"1,5",2\n'.encode()); write_file("lisez.txt", b"bonjour"); write_file("excel.csv", EXCEL); write_file("gros.csv", BIG); write_file("casse.png", b"\x89PNG\0\1"); write_file("donnees.parquet", b"PAR1\0\1"); write_file("logo.png", PNG)
 
@@ -25,7 +25,7 @@ with site() as (browser, url):
         cell(p, 0).locator(".cm-content").click(); p.keyboard.press("Control+a"); p.keyboard.insert_text(code); p.keyboard.press("Control+Enter"); p.wait_for_timeout(300); done(p, 0, timeout); p.wait_for_timeout(300); return cell(p, 0).locator(".outputs").inner_text().strip()
     def menu(p, name): p.get_by_role("button", name=f"Actions : {name}", exact=True).click(); got = p.locator(".menu:popover-open button").evaluate_all("l => l.map(b => b.ariaLabel)"); p.keyboard.press("Escape"); return got
     def grab(p, name):
-        """Télécharge par le bouton du fichier ouvert ou, pour un gros fichier fermé, par la fenêtre."""
+        """Downloads with the button of the open file or, for a large closed file, through the window."""
         p.wait_for_timeout(600)
         with p.expect_download() as dl:
             if p.locator(".nb-head h2").inner_text() != name: label(p, name).click(); dialog(p).get_by_role("button", name="Télécharger").click()
@@ -39,15 +39,15 @@ with site() as (browser, url):
     content(prof).click(); prof.keyboard.press("Control+End"); prof.keyboard.type("Brest,9,1"); expect(prof.locator(".cm-line").nth(2).locator(".csv-2")).to_have_text("1")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/csv.png")
     step("petits fichiers")
-    # Un fichier d'Excel garde son encodage et ses fins de ligne
+    # An Excel file keeps its encoding and its line endings
     label(prof, "excel.csv").click(); title(prof, "excel.csv"); check("Accents d'Excel lus", lines(prof)[:2] == ["ville;prix", "Nîmes;3"], lines(prof)); content(prof).click(); prof.keyboard.press("Control+End"); prof.keyboard.type("Orléans;4")
     got = grab(prof, "excel.csv"); check("Encodage et fins de ligne gardés", got == EXCEL + "Orléans;4".encode("cp1252"), got)
     label(prof, "nb").click(); title(prof, "nb"); got = execute(prof, "print(open('excel.csv', encoding='cp1252').read().split(), open('data/ventes.csv').read().split()[-1])"); check("Python lit les modifications", got == "['ville;prix', 'Nîmes;3', 'Orléans;4'] Brest,9,1", got)
     order = prof.locator("#panel-notebooks > .folder").first.locator(".folder-body .label").all_inner_texts(); check("Tous par ordre alphabétique", order == ["casse.png", "donnees.parquet", "excel.csv", "gros.csv", "lisez.txt", "logo.png", "nb"], order)
-    # Une image s'affiche ; sans éditeur pour lui, un fichier se télécharge, et ce qui était ouvert le reste
+    # An image is displayed; without an editor for it, a file is downloaded, and what was open stays open
     picture = lambda p: expect(p.locator(".picture img")).to_have_js_property("naturalWidth", 2, timeout=15_000)
     def saved(p, name):
-        """Par « Télécharger », dans le menu du fichier."""
+        """With "Download", in the menu of the file."""
         p.locator(".panel:visible").get_by_role("button", name=f"Actions : {name}").click()
         return fetch_file(p, p.get_by_role("menuitem", name="Télécharger"))
     label(prof, "casse.png").click(); title(prof, "casse.png"); expect(prof.locator(".picture")).to_contain_text("illisible")
@@ -55,10 +55,10 @@ with site() as (browser, url):
     if SHOTS: prof.screenshot(path=f"{SHOTS}/image.png"); prof.get_by_role("button", name="Actions : logo.png").click(); prof.screenshot(path=f"{SHOTS}/file-menu.png"); prof.keyboard.press("Escape")
     act(prof, "nb", "Ouvrir"); title(prof, "nb"); check("Parquet téléchargé d'un clic", fetch_file(prof, label(prof, "donnees.parquet")) == ("donnees.parquet", b"PAR1\0\1") == saved(prof, "donnees.parquet")); title(prof, "nb")
     check("Menu : texte et notebook téléchargés", saved(prof, "lisez.txt") == ("lisez.txt", b"bonjour") and saved(prof, "nb")[0] == "nb.ipynb"); step("encodages, images, téléchargements")
-    # Python réécrit le fichier ouvert : l'éditeur suit
+    # Python rewrites the open file: the editor follows
     label(prof, "nb").click(); title(prof, "nb"); cell(prof, 0).locator(".cm-content").click(); prof.keyboard.press("Control+a"); prof.keyboard.insert_text("import time; time.sleep(4); open('excel.csv', 'w').write('a;b\\n1;2')"); prof.keyboard.press("Control+Enter"); label(prof, "excel.csv").click(); title(prof, "excel.csv"); expect(prof.locator(".cm-line").first).to_have_text("a;b", timeout=60_000); check("L'éditeur suit Python", lines(prof) == ["a;b", "1;2"], lines(prof))
 
-    # Une image et un Parquet se montrent en direct comme le reste : la copie suit, se garde, se retire
+    # An image and a Parquet are shown live like the rest: the copy follows, is kept, is withdrawn
     alice = new_page(browser, "Alice", problems); alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click(); prof.get_by_role("button", name="Accepter").click(timeout=45_000); alice.get_by_role("button", name="Ajouter", exact=True).wait_for(timeout=20_000)
     act(prof, "TP", "Distribuer ce répertoire…"); prof.get_by_role("button", name="Envoyer").click(); side(alice, "Mes notebooks"); label(alice, "gros.csv").wait_for(timeout=30_000); title(alice, "nb"); check("Le premier notebook s'ouvre à l'arrivée", True)
     side(alice, "Formateur")
@@ -71,7 +71,7 @@ with site() as (browser, url):
     check("Télécharger depuis l'onglet Apprenants", saved(prof, "lisez.txt")[1] == b"bonjour" and saved(prof, "nb")[0] == "nb.ipynb" and saved(prof, "logo.png")[1] == WIDE)
     if SHOTS: prof.screenshot(path=f"{SHOTS}/learner-menu.png"); side(alice, "Mes notebooks"); alice.screenshot(path=f"{SHOTS}/alice-side.png"); side(prof, "Notebooks"); step("images en direct")
 
-    # Un texte distribué comme une donnée par une ancienne version : ouvert et modifié de la même façon
+    # A text distributed as data by an older version: opened and edited in the same way
     prof.evaluate("""async data => { const {Blobs} = await import('./app/files.js'), key = Object.keys(localStorage).find(k => k.startsWith('belay:prof:')), s = JSON.parse(localStorage[key])
       const hash = await new Blobs('prof/' + s.id).put(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer); (s.files ??= []).push({id: 'vieux', name: 'vieux.csv', folder: s.folders[0].id, hash, size: 1, given: hash, reserved: false}); localStorage[key] = JSON.stringify(s) }""", b64(EXCEL))
     prof.reload(); expect(prof.locator(".workspace")).to_contain_text("s’ouvre en dehors de Belay", timeout=15_000); label(prof, "vieux.csv").click(); title(prof, "vieux.csv"); content(prof).click(); prof.keyboard.press("Control+End"); prof.keyboard.type("Orléans;4"); prof.reload(); prof.locator(".nb-head h2").wait_for(timeout=15_000); prof.wait_for_timeout(500); label(prof, "vieux.csv").click(); title(prof, "vieux.csv"); check("Rechargé aussitôt : rien de perdu", grab(prof, "vieux.csv") == EXCEL + "Orléans;4".encode("cp1252"), lines(prof))

@@ -1,16 +1,16 @@
-// Un Python dans son Web Worker, vu de la page : fichiers, arrêt, input(), questions. Sert aux notebooks (app/kernel.js) et au terminal (app/terminal.js).
-const MAX_INPUT = 65536 // octets d'une réponse à input()
-const MAX_STREAM = 200_000 // caractères conservés par sortie texte
+// A Python in its Web Worker, seen from the page: files, stop, input(), questions. Used by notebooks (app/kernel.js) and by the terminal (app/terminal.js).
+const MAX_INPUT = 65536 // bytes of an answer to input()
+const MAX_STREAM = 200_000 // characters kept per text output
 
 export class Process {
   /**
-   * @param mode notebook, ipython ou python ; cwd : répertoire de départ, facultatif
-   * @param onMessage(m), onFail(message) : peuvent être remplacés ensuite
+   * @param mode notebook, ipython or python; cwd: starting folder, optional
+   * @param onMessage(m), onFail(message): can be replaced later
    */
   constructor(mode, tree, {cwd, onMessage, onFail} = {}) {
     Object.assign(this, {tree, onMessage, onFail})
-    this.synced = new Map() // fichiers qu'il a déjà
-    this.questions = new Map() // en attente de réponse
+    this.synced = new Map() // files it already has
+    this.questions = new Map() // waiting for an answer
     this.asked = 0
     this.signal = self.crossOriginIsolated ? new Uint8Array(new SharedArrayBuffer(2)) : null
     this.inputBuffer = self.crossOriginIsolated ? new SharedArrayBuffer(8 + MAX_INPUT) : null
@@ -39,7 +39,7 @@ export class Process {
     }))
   }
 
-  /** Question sur les variables ou sur le code tapé : promet la réponse, ou null s'il s'arrête avant. */
+  /** Question about the variables or the code being typed: promises the answer, or null if it stops before. */
   ask(question) {
     const id = ++this.asked
     return new Promise(resolve => {
@@ -48,7 +48,7 @@ export class Process {
     })
   }
 
-  /** Réponse à input(). */
+  /** Answer to input(). */
   answer(text) {
     const bytes = new TextEncoder().encode(text).slice(0, MAX_INPUT)
     new Uint8Array(this.inputBuffer, 8).set(bytes)
@@ -58,12 +58,12 @@ export class Process {
     Atomics.notify(flag, 0)
   }
 
-  /** Oublie un arrêt demandé plus tôt. */
+  /** Forgets a stop requested earlier. */
   calm() {
     this.signal?.fill(0)
   }
 
-  /** Ctrl+C. Python perd parfois un signal (2 à 4 % des cas mesurés) : on insiste jusqu'à l'accusé de réception, tant que active() est vrai. Faux si ce navigateur ne le permet pas. */
+  /** Ctrl+C. Python sometimes loses a signal (2 to 4% of the measured cases): we insist until the acknowledgement, as long as active() is true. False if this browser does not allow it. */
   interrupt(active) {
     if (!this.signal) return false
     this.signal[1] = 0
@@ -85,7 +85,7 @@ export class Process {
     onFail?.(message)
   }
 
-  /** Fonctionne même si le code ne répond plus. */
+  /** Works even if the code no longer responds. */
   kill() {
     this.dead = true
     this.worker.terminate()
@@ -93,14 +93,14 @@ export class Process {
   }
 }
 
-/** Sorties d'une exécution, recopiées de temps en temps dans le document partagé. */
+/** Outputs of a run, copied from time to time into the shared document. */
 export class Output {
   list = []
   dirtyFrom = 0
   clearNext = false
   error = false
 
-  /** m : message du worker. */
+  /** m: message from the worker. */
   receive({kind, cell, wait, ...rest}) {
     if (kind === 'clear_output') return wait ? void (this.clearNext = true) : this.reset()
     if (this.clearNext) this.reset()
@@ -125,7 +125,7 @@ export class Output {
     this.clearNext = false
   }
 
-  /** target : Y.Array des sorties. */
+  /** target: Y.Array of the outputs. */
   writeTo(target) {
     target.doc.transact(() => {
       const from = Math.min(this.dirtyFrom, target.length)

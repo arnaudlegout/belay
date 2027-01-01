@@ -1,12 +1,13 @@
-// Zone principale commune aux deux rôles : barre d'outils et notebook sélectionné.
+// Main area, common to both roles: toolbar and selected notebook.
 import {h} from './dom.js'
+import {put, t} from './lang.js'
 import {NotebookView, ScriptView, TextView, placeIn, returnTo} from './view.js'
 import {extensionOf, fileOf, isFile, isPlain, isScript, isText} from './notebook.js'
 import {ImageView, canOpen, opensDirectly, save} from './open.js'
 import {icon, iconButton, lock, shortcutsButton, showShortcuts} from './ui.js'
 
-const STATUS = {off: 'Python arrêté', loading: 'Démarrage de Python…', idle: 'Python prêt', busy: 'Calcul en cours'}
-const TERMINAL = {off: '', loading: 'Starting Python…', idle: 'Interpreter open', busy: 'Running'} // en anglais, comme tout le terminal
+const STATUS = {off: t('Python arrêté', 'Python stopped'), loading: t('Démarrage de Python…', 'Starting Python…'), idle: t('Python prêt', 'Python ready'), busy: t('Calcul en cours', 'Running')}
+const TERMINAL = {off: '', loading: 'Starting Python…', idle: 'Interpreter open', busy: 'Running'} // in English, like the whole terminal
 
 export class Workspace {
   constructor() {
@@ -20,33 +21,33 @@ export class Workspace {
     this.fill(h('div', {className: 'empty'}, ...content))
   }
 
-  // --- rechargement de la page : this.resume dit où l'on en était dans le fichier attendu, {key, scroll, cell, focused, cursor, auto} ---
+  // --- page reload: this.resume says where we were in the expected file, {key, scroll, cell, focused, cursor, auto} ---
   get scroller() {
     return this.view?.scroller ?? this.el
   }
-  /** À retenir pour retrouver l'écran ; null si rien n'est ouvert. */
+  /** To remember in order to restore the screen; null if nothing is open. */
   where() {
     return this.key ? {key: this.key, scroll: this.scroller.scrollTop, ...placeIn(this.el)} : this.resume
   }
 
-  /** Message à la place d'un fichier qui n'est pas encore là : il reste celui qu'on a demandé. */
+  /** Message in place of a file that is not here yet: it remains the one that was asked for. */
   wait(key, ...content) {
     const resume = this.resume?.key === key ? this.resume : {key}
     this.empty(...content)
     this.resume = resume
   }
 
-  /** Vrai si Belay rouvre de lui-même un fichier qui poserait une question ou se téléchargerait : il attend alors un clic. */
+  /** True if Belay is reopening on its own a file that would ask a question or get downloaded: it then waits for a click. */
   holds(key, title, doc, open) {
     if (this.resume?.key !== key || !this.resume.auto || opensDirectly(title, doc)) return false
     this.resume.auto = false
     const large = canOpen(title, doc)
-    this.wait(key, h('p', {}, large ? `« ${title} » est un grand fichier : il ne se rouvre pas tout seul.` : `« ${title} » s’ouvre en dehors de Belay.`),
-      h('button', {className: 'primary', onclick: open}, large ? 'Ouvrir…' : 'Télécharger'))
+    this.wait(key, h('p', {}, large ? t(`« ${title} » est un grand fichier : il ne se rouvre pas tout seul.`, `“${title}” is a large file: it does not reopen on its own.`) : t(`« ${title} » s’ouvre en dehors de Belay.`, `“${title}” opens outside Belay.`)),
+      h('button', {className: 'primary', onclick: open}, large ? t('Ouvrir…', 'Open…') : t('Télécharger', 'Download')))
     return true
   }
 
-  /** Revient au même endroit, et y reste le temps que les éditeurs et les images prennent leur taille, sauf si l'on agit avant. */
+  /** Goes back to the same place, and stays there while the editors and images take their size, unless the user acts before. */
   goBack(place) {
     returnTo(this.view, place)
     const put = () => (this.scroller.scrollTop = place.scroll ?? 0), sizes = new ResizeObserver(put), acted = new AbortController()
@@ -62,7 +63,7 @@ export class Workspace {
     sizes.observe(this.view.el)
   }
 
-  /** Barre gardée au-dessus du contenu quand il change ; null pour l'enlever. */
+  /** Bar kept above the content when it changes; null to remove it. */
   setBar(el) {
     if (this.bar !== el) this.bar?.remove()
     this.bar = el
@@ -85,7 +86,7 @@ export class Workspace {
 
   /**
    * @param nb {key, title, context, doc, source, load, awareness, readOnly, controls: {run, interrupt, restart, answer, ask, files}, status}
-   * source : le document suivi, quand doc n'en est qu'une copie à lire ; load(doc) promet les octets de ce qui n'est pas un notebook
+   * source: the document being followed, when doc is only a copy to read; load(doc) promises the bytes of what is not a notebook
    */
   open(nb) {
     if (this.key === nb.key && !nb.source) return
@@ -94,14 +95,14 @@ export class Workspace {
     this.resume = null
     this.key = nb.key
     const text = isText(nb.doc), script = isScript(nb.doc), plain = isPlain(nb.doc), image = isFile(nb.doc)
-    // Python, ou l'autre côté, peut remplacer le contenu par un autre type de fichier : l'éditeur change avec lui.
+    // Python, or the other side, may replace the content by another type of file: the editor changes with it.
     const followed = nb.source ?? nb.doc, meta = followed.getMap('meta')
     const onMeta = ({keysChanged}) => {
       if (!keysChanged.has('kind') && !(nb.source && keysChanged.has('file'))) return
       setTimeout(() => {
         if (this.forget !== forget || isFile(followed) && !fileOf(followed)) return
         const title = this.el.querySelector('.nb-head h2').textContent
-        if (!canOpen(title, followed) || fileOf(followed)?.text && isFile(followed)) return this.empty(h('p', {}, 'Ce fichier a été remplacé. Cliquez sur son nom pour voir le nouveau.'))
+        if (!canOpen(title, followed) || fileOf(followed)?.text && isFile(followed)) return this.empty(h('p', {}, t('Ce fichier a été remplacé. Cliquez sur son nom pour voir le nouveau.', 'This file has been replaced. Click its name to see the new one.')))
         this.close()
         this.open({...nb, title, doc: followed, source: undefined})
       })
@@ -114,18 +115,18 @@ export class Workspace {
     this.fill(
       h('header', {className: 'nb-head'},
         h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock(),
-          nb.exportable && iconButton('download', `Télécharger (${extensionOf(nb.doc, nb.title) || 'texte'})`, () => save(this.el.querySelector('.nb-head h2').textContent, nb.doc, nb.load)),
+          nb.exportable && iconButton('download', t(`Télécharger (${extensionOf(nb.doc, nb.title) || 'texte'})`, `Download (${extensionOf(nb.doc, nb.title) || 'text'})`), () => save(this.el.querySelector('.nb-head h2').textContent, nb.doc, nb.load)),
           !plain && shortcutsButton()), h('p', {className: 'context'})),
-        // L'état a sa propre ligne, toujours présente : son texte change sans rien déplacer.
+        // The status has its own line, always there: its text changes without moving anything.
         c && script && !nb.readOnly && h('div', {className: 'nb-tools'},
-          h('button', {onclick: () => this.view.format(), title: 'Remettre le code au propre (Échap, puis F)'}, 'Mettre en forme'), this.runButton()),
+          h('button', {onclick: () => this.view.format(), title: t('Remettre le code au propre (Échap, puis F)', 'Tidy up the code (Esc, then F)')}, t('Mettre en forme', 'Format')), this.runButton()),
         c && !script && h('div', {className: 'nb-side'}, h('div', {className: 'nb-tools'},
           h('div', {className: 'kernel-tools', role: 'group', ariaLabel: 'Python'},
-            h('button', {onclick: () => this.view.runAll()}, icon('runAll'), 'Tout exécuter'),
-            h('button', {onclick: c.interrupt}, icon('stop'), 'Arrêter le calcul'),
-            h('button', {onclick: () => confirm('Redémarrer Python ? Les variables seront perdues, pas le code.') && c.restart()}, icon('restart'), 'Redémarrer Python'))),
+            h('button', {onclick: () => this.view.runAll()}, icon('runAll'), t('Tout exécuter', 'Run all')),
+            h('button', {onclick: c.interrupt}, icon('stop'), t('Arrêter le calcul', 'Stop running')),
+            h('button', {onclick: () => confirm(t('Redémarrer Python ? Les variables seront perdues, pas le code.', 'Restart Python? The variables will be lost, not the code.')) && c.restart()}, icon('restart'), t('Redémarrer Python', 'Restart Python')))),
           this.statusEl),
-        text && !nb.readOnly && h('span', {className: 'kernel'}, 'Enregistré automatiquement')),
+        text && !nb.readOnly && h('span', {className: 'kernel'}, t('Enregistré automatiquement', 'Saved automatically'))),
       this.view.el)
     this.plain = plain
     this.setContext(nb.key, nb.context)
@@ -134,12 +135,13 @@ export class Workspace {
     if (nb.status && c) this.setStatus(nb.key, nb.status)
   }
 
-  /** ▷ : lance le fichier dans son terminal. */
+  /** ▷: runs the file in its terminal. */
   runButton() {
-    const button = h('button', {className: 'run-file', ariaLabel: 'Exécuter le fichier Python', onclick: () => this.view.runAll()}, icon('play'))
+    const button = h('button', {className: 'run-file', ariaLabel: t('Exécuter le fichier Python', 'Run the Python file'), onclick: () => this.view.runAll()}, icon('play'))
     const show = (this.view.terminal.onState = running => {
       button.disabled = running
-      button.title = running ? 'Un programme est en cours dans le terminal : Ctrl+C l’arrête.' : 'Exécuter le fichier Python dans le terminal (Ctrl+Entrée)'
+      put(button, 'title', running ? t('Un programme est en cours dans le terminal : Ctrl+C l’arrête.', 'A program is running in the terminal: Ctrl+C stops it.')
+        : t('Exécuter le fichier Python dans le terminal (Ctrl+Entrée)', 'Run the Python file in the terminal (Ctrl+Enter)'))
     })
     show(Boolean(this.view.terminal.running))
     return button
@@ -149,15 +151,17 @@ export class Workspace {
     if (key === this.key) this.el.querySelector('.nb-head h2').textContent = title
   }
 
-  /** Dit sous le titre qui voit ce notebook et qui peut le modifier. */
+  /** Says under the title who sees this notebook and who can edit it. */
   setContext(key, context) {
     if (key !== this.key) return
-    this.el.querySelector('.context').textContent = this.plain ? context.replace(/notebook/i, m => (m[0] === 'N' ? 'Fichier' : 'fichier')) : context
+    const named = (text, file) => String(text).replace(/notebook/i, m => (m[0] === 'N' ? file[0].toUpperCase() + file.slice(1) : file))
+    put(this.el.querySelector('.context'), 'textContent', this.plain ? t(() => named(context, 'fichier'), () => named(context, 'file')) : context)
   }
 
   setStatus(key, {status, detail}) {
     if (key !== this.key || !this.statusEl) return
     this.statusEl.dataset.status = status
-    this.statusEl.textContent = this.statusEl.title = detail || (this.view.terminal ? TERMINAL : STATUS)[status]
+    const text = detail || (this.view.terminal ? TERMINAL : STATUS)[status]
+    for (const key of ['textContent', 'title']) put(this.statusEl, key, text)
   }
 }

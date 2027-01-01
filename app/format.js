@@ -1,35 +1,35 @@
-// Mise en forme du code Python par Ruff, aux règles habituelles (celles de Black), dans la page et sans Python.
+// Python code formatting by Ruff, with the usual rules (Black's), in the page and without Python.
 import {RUFF} from './config.js'
 
 let workspace, loading
 
-/** Charge Ruff si besoin ; en attendant, le code reste tel quel. */
+/** Loads Ruff if needed; meanwhile, the code stays as it is. */
 export const load = () => (loading ??= (async () => {
   const ruff = await import(RUFF + 'ruff_wasm.js')
   await ruff.default({module_or_path: RUFF + 'ruff_wasm_bg.wasm'})
   workspace = new ruff.Workspace({}, ruff.PositionEncoding.Utf16)
 })().catch(e => {
-  console.warn('mise en forme indisponible', e)
-  loading = null // nouvel essai au prochain usage
+  console.warn('formatting unavailable', e)
+  loading = null // try again at the next use
 }))
 
 function attempt(code) {
   try {
     return workspace.format(code)
   } catch {
-    return null // code incomplet ou incorrect
+    return null // incomplete or incorrect code
   }
 }
 
-/** Code mis en forme ; null s'il n'y a rien à changer ou si le code n'est pas valide. */
+/** Formatted code; null if there is nothing to change or if the code is not valid. */
 export function format(code) {
   if (!workspace || !code.trim()) return null
   const magic = /^%%.*(\n|$)/.exec(code)?.[0] ?? ''
-  if (magic && !/^%%(time|timeit|capture|prun)\b/.test(magic)) return null // %%html, %%writefile… : ce n'est pas du Python
+  if (magic && !/^%%(time|timeit|capture|prun)\b/.test(magic)) return null // %%html, %%writefile…: not Python
   const body = code.slice(magic.length)
   let result = attempt(body)
   if (result === null) {
-    // Les commandes % et ! ne sont pas du Python : mises de côté, puis remises telles quelles.
+    // % and ! commands are not Python: put aside, then put back as they were.
     const aside = []
     const masked = body.replace(/^(\s*)([%!].*)$/gm, (_, indent, line) => `${indent}# belay:${aside.push(line) - 1}:`)
       .replace(/^(\s*[\p{L}_][\p{L}\p{N}_, ]*=[ \t]*)([%!].*)$/gmu, (_, start, line) => `${start}belay_${aside.push(line) - 1}_`)
@@ -40,14 +40,14 @@ export function format(code) {
     if (restored !== aside.length) return null
   }
   result = result.trimEnd()
-  // Un « ; » final cache le résultat d'une cellule : Ruff l'enlève, on le garde.
+  // A final ";" hides the result of a cell: Ruff removes it, we keep it.
   const last = body.trimEnd().split('\n').at(-1)
   if (/;\s*#/.test(last)) return null
   if (last.endsWith(';') && !result.endsWith(';')) result += ';'
   return magic + result === code ? null : magic + result
 }
 
-/** Changements d'éditeur qui mènent d'un texte à l'autre, ligne par ligne si possible : les curseurs des autres bougent peu. */
+/** Editor changes leading from one text to the other, line by line if possible: other people's cursors hardly move. */
 export function changes(before, after) {
   const trim = (a, b, offset) => {
     let start = 0, end = 0
@@ -65,7 +65,7 @@ export function changes(before, after) {
   })
 }
 
-/** Position équivalente après mise en forme : même nombre de caractères visibles avant elle. */
+/** Equivalent position after formatting: same number of visible characters before it. */
 export function follow(before, after, position) {
   let seen = before.slice(0, position).replace(/\s/g, '').length, i = 0
   while (seen && i < after.length) if (/\S/.test(after[i++])) seen--

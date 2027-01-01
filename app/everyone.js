@@ -1,17 +1,18 @@
-// « Voir chez tous » : un onglet par apprenant, au-dessus de son notebook, affiché et modifiable comme d'habitude.
+// "See everyone's": one tab per learner, above their notebook, shown and editable as usual.
 import {h} from './dom.js'
+import {both, put, t} from './lang.js'
 
 export class EveryoneBar {
   constructor(onLearner) {
     this.onLearner = onLearner
-    this.tabs = new Map() // uid -> bouton, gardé d'un affichage à l'autre : un clic n'est jamais perdu
-    this.el = h('div', {className: 'everyone', role: 'group', ariaLabel: 'Apprenant affiché'})
-    // Le titre du notebook reste visible sous les onglets, quelle que soit leur hauteur.
+    this.tabs = new Map() // uid -> button, kept from one drawing to the next: a click is never lost
+    this.el = h('div', {className: 'everyone', role: 'group', ariaLabel: t('Apprenant affiché', 'Learner on screen')})
+    // The notebook title stays visible under the tabs, whatever their height.
     new ResizeObserver(() => this.el.parentElement?.style.setProperty('--bar', this.el.offsetHeight + 'px')).observe(this.el)
   }
 
-  /** @param uid apprenant affiché
-   *  @param people [{uid, name, online, hand, error, ready}] ; ready : il a reçu ce notebook */
+  /** @param uid learner on screen
+   *  @param people [{uid, name, online, hand, error, ready}]; ready: they have received this notebook */
   update(uid, people) {
     for (const [id, tab] of this.tabs) if (!people.some(p => p.uid === id)) tab.remove(), this.tabs.delete(id)
     people.forEach((p, k) => {
@@ -25,7 +26,8 @@ export class EveryoneBar {
       tab.ariaPressed = String(p.uid === uid)
       tab.disabled = !p.ready
       Object.assign(tab.dataset, {online: p.online, hand: Boolean(p.hand), error: Boolean(p.error)})
-      tab.title = [p.name, !p.ready ? 'n’a pas encore reçu ce notebook' : !p.online && 'hors ligne', p.hand && 'demande de l’aide', p.error && 'a une erreur dans ce notebook'].filter(Boolean).join(', ')
+      put(tab, 'title', both(() => [p.name, !p.ready ? t('n’a pas encore reçu ce notebook', 'has not received this notebook yet') : !p.online && t('hors ligne', 'offline'),
+        p.hand && t('demande de l’aide', 'is asking for help'), p.error && t('a une erreur dans ce notebook', 'has an error in this notebook')].filter(Boolean).join(', ')))
     })
   }
 }

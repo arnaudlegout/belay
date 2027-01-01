@@ -1,4 +1,4 @@
-"""Un prof et deux apprenants, par les vrais relais publics."""
+"""A trainer and two learners, through the real public relays."""
 import os
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -31,7 +31,7 @@ with site() as (browser, url):
     if SHOTS: prof.screenshot(path=f"{SHOTS}/active.png")
     step("acceptés, notebook distribué reçu")
 
-    # Direct : ce que tape le prof apparaît chez l'apprenant
+    # Live: what the trainer types appears on the learner's side
     row("Cours").locator(".item").click()
     side(alice, "Formateur"); alice.locator(".item", has_text="Cours").click()
     cell(prof, 0).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("\n# en direct")
@@ -39,31 +39,31 @@ with site() as (browser, url):
     assert cell(alice, 0).locator(".cm-content").get_attribute("contenteditable") == "false"
     step("vue en direct du prof OK, en lecture seule")
 
-    # L'apprenant exécute ; le prof voit code, sortie et erreur
+    # The learner runs; the trainer sees code, output and error
     side(alice, "Mes notebooks"); alice.locator(".item", has_text="Exercice 3").click()
     cell(alice, 1).locator(".cm-content").click(); alice.keyboard.press("Control+End"); alice.keyboard.type("\nzz")
     run(alice, 1); done(alice, 1)
     act(prof, "Exercice 3", "Voir chez tous")
     tab = lambda n: prof.locator(".everyone button", has_text=n); context = prof.locator(".context")
     assert prof.locator(".everyone button").all_inner_texts() == ["Alice", "Bob"]; expect(tab("Alice")).to_have_attribute("aria-pressed", "true"); expect(context).to_contain_text("Copie de Alice")
-    expect(cell(prof, 1).locator(".error-output")).to_contain_text("NameError", timeout=8_000); expect(prof.locator(".cells .cell")).to_have_count(3)  # le notebook entier, texte compris
+    expect(cell(prof, 1).locator(".error-output")).to_contain_text("NameError", timeout=8_000); expect(prof.locator(".cells .cell")).to_have_count(3)  # the whole notebook, text included
     expect(tab("Alice")).to_have_attribute("data-error", "true"); expect(tab("Bob")).to_have_attribute("data-error", "false")
     tab("Bob").click(); expect(context).to_contain_text("Copie de Bob"); expect(prof.locator(".error-output")).to_have_count(0)
     cell(prof, 2).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("  # pour Bob"); expect(cell(bob, 2)).to_contain_text("# pour Bob", timeout=5_000); assert "# pour Bob" not in cell(alice, 2).inner_text()
     alice.get_by_role("button", name="Demander de l’aide").click()
     expect(tab("Alice")).to_have_attribute("data-hand", "true", timeout=5_000); assert "demande de l’aide" in tab("Alice").get_attribute("title")
     prof.locator(".toggle").click(); expect(prof.locator(".toggle")).to_have_attribute("data-badge", "1"); prof.locator(".toggle").click()
-    # L'appel se voit quel que soit l'onglet ; « Voir » ouvre son notebook, la coche l'éteint des deux côtés
+    # The call is visible whatever the tab; "View" opens their notebook, the tick turns it off on both sides
     learners = prof.get_by_role("tab", name="Apprenants"); call = prof.locator(".request", has_text="Alice"); expect(call).to_contain_text("demande de l’aide sur « Exercice 3 »"); expect(call).to_be_visible()
     expect(learners).to_have_attribute("aria-label", "Apprenants, 2 sur 2 en ligne, 1 demande de l’aide"); expect(learners.locator(".present")).to_have_text("2/2"); expect(learners.locator(".calls")).to_have_text("1")
     if SHOTS: prof.wait_for_timeout(1200); prof.screenshot(path=f"{SHOTS}/call.png"); alice.get_by_role("button", name="Annuler la demande d’aide").hover(); alice.screenshot(path=f"{SHOTS}/asked.png")
     call.get_by_role("button", name="Voir").click(); expect(context).to_contain_text("Copie de Alice"); prof.locator(".cells .cell").first.wait_for()
     alice.reload(); expect(call).to_have_count(0, timeout=20_000); expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000)
-    # Demande sur le notebook du formateur : « Voir » ouvre l'original, même si Alice est passée à un autre depuis
+    # Request about the trainer's notebook: "View" opens the original, even if Alice has moved on to another one since
     ask = alice.get_by_role("button", name="Demander de l’aide au formateur"); assert "« Exercice 3 »" in ask.get_attribute("title"), ask.get_attribute("title")
     side(alice, "Formateur"); alice.locator(".item", has_text="Cours").click(); expect(ask).to_have_attribute("title", __import__("re").compile("« Cours »")); ask.click()
     side(alice, "Mes notebooks"); alice.locator(".item", has_text="Exercice 3").click(); expect(call).to_contain_text("sur « Cours »"); call.get_by_role("button", name="Voir").click(); expect(prof.locator(".nb-head h2")).to_have_text("Cours")
-    # Clore demande deux clics et prévient que la demande disparaît des deux côtés
+    # Closing takes two clicks and warns that the request disappears on both sides
     call.get_by_role("button", name="Clore l’aide").click(); expect(prof.get_by_role("menu")).to_contain_text("chez vous et chez Alice"); expect(call).to_be_visible()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/close-help.png")
     prof.keyboard.press("Escape"); expect(call).to_be_visible(); expect(alice.get_by_role("button", name="Annuler la demande d’aide")).to_have_attribute("data-on", "true")
@@ -73,17 +73,17 @@ with site() as (browser, url):
     step("un onglet par apprenant, modifiable ; erreur et demande d'aide signalées")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/overview.png"); alice.screenshot(path=f"{SHOTS}/alice.png")
 
-    # Le prof corrige et exécute dans la session d'Alice
+    # The trainer corrects and runs in Alice's session
     tab("Alice").click(); expect(context).to_contain_text("Copie de Alice")
     cell(prof, 1).locator(".cm-content").click(); prof.keyboard.press("Control+End")
     for _ in "zz": prof.keyboard.press("Backspace")
     prof.keyboard.type("x * 2"); prof.keyboard.press("Control+Enter")
-    expect(cell(alice, 1).locator(".outputs")).to_contain_text("40", timeout=60_000)  # sa page a été rechargée : Python démarre
+    expect(cell(alice, 1).locator(".outputs")).to_contain_text("40", timeout=60_000)  # her page has been reloaded: Python is starting
     expect(cell(prof, 1).locator(".outputs")).to_contain_text("40", timeout=5_000)
     step("prise en main : correction et exécution chez Alice OK")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/takeover.png")
 
-    # Le formateur change le nom d'un apprenant : double-clic ou F2, sans ouvrir ni refermer sa liste
+    # The trainer changes a learner's name: double-click or F2, without opening or closing their list
     side(prof, "Apprenants"); who = lambda n: prof.locator(".learner-name", has_text=n); look = "e => { const s = getComputedStyle(e.querySelector('.label, .rename')); return [s.fontSize, s.fontWeight, e.offsetHeight] }"
     opened = who("Alice").get_attribute("aria-expanded"); before = who("Alice").evaluate(look); who("Alice").dblclick(); field = prof.locator(".rename"); expect(field).to_have_value("Alice")
     assert prof.locator(".learner-name:has(.rename)").evaluate(look) == before
@@ -95,7 +95,7 @@ with site() as (browser, url):
     expect(alice.locator(".top .me")).to_have_text("Alice", timeout=5_000); expect(context).to_contain_text("Copie de Alice,"); side(prof, "Notebooks")
     step("nom changé par le formateur, suivi chez l'apprenant")
 
-    # Mise à jour à la demande
+    # Update on request
     side(alice, "Formateur"); alice.locator(".item", has_text="Cours").click()
     row("Exercice 3").locator(".item").click(); expect(prof.locator(".everyone")).to_have_count(0)
     cell(prof, 2).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("00")
@@ -108,12 +108,12 @@ with site() as (browser, url):
     alice.locator(".item", has_text="Exercice 3 (version").wait_for(timeout=10_000)
     bob.locator(".item", has_text="Exercice 3 (version").wait_for(timeout=10_000)
     act(prof, "Exercice 3", "Voir chez tous"); expect(context).to_contain_text("Copie de Alice")
-    assert alice.locator(".nb-head h2").inner_text() == "Cours"  # rien ne change sur l'écran de l'apprenant
+    assert alice.locator(".nb-head h2").inner_text() == "Cours"  # nothing changes on the learner's screen
     alice.locator(".item .label").get_by_text("Exercice 3", exact=True).click()
     expect(alice.locator(".new-dot")).to_have_count(0)
     step("mise à jour poussée, ancienne version archivée")
 
-    # Le prof part, l'apprenant continue ; le prof revient
+    # The trainer leaves, the learner carries on; the trainer comes back
     prof_url = prof.url
     prof.goto("about:blank")
     expect(alice.locator(".connection")).to_contain_text("Formateur non connecté", timeout=40_000)
@@ -129,12 +129,12 @@ with site() as (browser, url):
     tab("Alice").click(); expect(context).to_contain_text("Copie de Alice"); expect(cell(prof, 2)).to_contain_text("# hors ligne", timeout=10_000)
     step("travail hors ligne d'Alice visible")
 
-    # Retrait : disparaît chez Bob (non modifié), part aux archives chez Alice
+    # Withdrawal: disappears on Bob's side (unchanged), goes to the archives on Alice's
     act(prof, "Exercice 3", "Retirer chez les apprenants")
     expect(bob.locator(".item .label").get_by_text("Exercice 3", exact=True)).to_have_count(0, timeout=10_000); assert bob.locator(".item", has_text="(retiré)").count() == 0
     alice.locator(".item", has_text="Exercice 3 (retiré)").wait_for(timeout=10_000)
     step("retrait OK")
-    # Un départ se voit au compteur et en tête de liste
+    # A departure shows in the counter and at the top of the list
     bob.goto("about:blank"); expect(learners.locator(".present")).to_have_text("1/2", timeout=40_000); side(prof, "Apprenants"); who("Bob").dblclick(); field.fill("Robert"); prof.keyboard.press("Enter"); expect(who("Robert")).to_have_count(1)
     bob.goto(invite); expect(bob.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000); expect(bob.locator(".top .me")).to_have_text("Robert"); expect(who("Robert")).to_have_count(1)
     bob.reload(); expect(bob.locator(".top .me")).to_have_text("Robert"); expect(learners.locator(".present")).to_have_text("2/2", timeout=45_000)

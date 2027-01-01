@@ -1,7 +1,8 @@
-// Vue d'un notebook, identique pour son propriétaire et pour un observateur distant.
+// View of a notebook, identical for its owner and for a remote observer.
 import {Y, yCollab, yUndoManagerKeymap, basicSetup, EditorState, Prec, EditorView, keymap, indentWithTab, indentUnit, python, completionStatus} from '../vendor/belay-vendor.js'
 import {cellsOf, makeCell, textOf} from './notebook.js'
 import {h} from './dom.js'
+import {put, t} from './lang.js'
 import {markdown} from './markdown.js'
 import {renderOutput} from './outputs.js'
 import {icon} from './ui.js'
@@ -11,14 +12,24 @@ import {csvColumns, isCsv} from './csv.js'
 import {RUN_FILE} from './terminal.js'
 import {TerminalView} from './terminal-view.js'
 
-// Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
+/** CodeMirror's own texts, English from the start: the search panel (Ctrl+F) and folding. Read when shown, in the current language. */
+const PHRASES = {
+  'Find': 'Rechercher', 'Replace': 'Remplacer', 'next': 'suivant', 'previous': 'précédent', 'all': 'tous', 'match case': 'respecter la casse', 'regexp': 'expression régulière', 'by word': 'mot entier',
+  'replace': 'remplacer', 'replace all': 'tout remplacer', 'close': 'fermer', 'current match': 'résultat actuel', 'on line': 'à la ligne',
+  'replaced match on line $': 'résultat remplacé à la ligne $', 'replaced $ matches': '$ résultats remplacés', 'Go to line': 'Aller à la ligne', 'go': 'aller',
+  'Completions': 'Propositions', 'Control character': 'Caractère de contrôle', 'Selection deleted': 'Sélection supprimée',
+  'Folded lines': 'Lignes repliées', 'Unfolded lines': 'Lignes dépliées', 'to': 'à', 'folded code': 'code replié', 'unfold': 'déplier', 'Fold line': 'Replier la ligne', 'Unfold line': 'Déplier la ligne'
+}
+const editorLanguage = EditorState.phrases.of(Object.defineProperties({}, Object.fromEntries(Object.entries(PHRASES).map(([en, fr]) => [en, {enumerable: true, get: () => String(t(fr, en))}]))))
+
+// Cell clipboard, shared by all the notebooks open in this page.
 let clipboard = null
 const snapshot = cell => ({
   type: cell.get('type'), source: cell.get('source').toString(), outputs: cell.get('outputs').toArray(),
   count: cell.get('count'), attachments: cell.get('attachments') ?? null
 })
 
-/** Où l'on en est dans un fichier : la cellule choisie et, si l'on y écrivait, le curseur. */
+/** Where one is in a file: the selected cell and, if one was typing in it, the cursor. */
 export function placeIn(el) {
   const cell = el.querySelector('.cell.selected'), active = document.activeElement
   if (active?.closest('.terminal-input')) return {terminal: true}
@@ -27,7 +38,7 @@ export function placeIn(el) {
   return {selected: true, cell: cell.dataset.cell, focused: active === cell, cursor: main && {anchor: main.anchor, head: main.head}}
 }
 
-/** Y revient, après un rechargement. view : l'une des vues ci-dessous. */
+/** Goes back there, after a reload. view: one of the views below. */
 export function returnTo(view, {selected, cell, focused, cursor, terminal}) {
   if (terminal) return view.terminal?.focus()
   const found = selected && view.find?.(cell, Boolean(cursor))
@@ -35,13 +46,13 @@ export function returnTo(view, {selected, cell, focused, cursor, terminal}) {
   found.el.classList.add('selected')
   if (focused) found.el.focus({preventScroll: true})
   if (!cursor || !found.editor) return
-  const end = found.editor.state.doc.length // le texte a pu changer entre-temps
+  const end = found.editor.state.doc.length // the text may have changed in the meantime
   found.editor.dispatch({selection: {anchor: Math.min(cursor.anchor, end), head: Math.min(cursor.head, end)}})
   found.editor.focus()
 }
 
 export class NotebookView {
-  /** @param controls {run(cellId), answer(cellId, texte), ask(question)} : agissent sur le noyau du propriétaire */
+  /** @param controls {run(cellId), answer(cellId, text), ask(question)}: act on the owner's kernel */
   constructor(doc, {awareness, readOnly = false, controls, onFocus, onHelp}) {
     Object.assign(this, {doc, awareness, readOnly, controls, onHelp})
     this.deleted = []
@@ -78,7 +89,7 @@ export class NotebookView {
     return this.cells.toArray().indexOf(cell)
   }
 
-  /** Code des cellules qui précèdent, pour la complétion. */
+  /** Code of the cells above, for completion. */
   codeBefore(cell) {
     return this.cells.toArray().slice(0, this.index(cell)).filter(c => c.get('type') === 'code').map(c => c.get('source').toString())
   }
@@ -89,7 +100,7 @@ export class NotebookView {
     this.views.get(cell)?.el.classList.add('selected')
   }
 
-  /** edit : pour y écrire, même si elle s'affiche mise en forme. */
+  /** edit: to type in it, even if it is displayed formatted. */
   find(id, edit) {
     const cell = this.cells.toArray().find(c => c.get('id') === id), view = this.views.get(cell)
     if (!view) return
@@ -98,7 +109,7 @@ export class NotebookView {
     return view
   }
 
-  /** Mode commande : la cellule elle-même a le focus, pas son éditeur. */
+  /** Command mode: the cell itself has the focus, not its editor. */
   select(cell) {
     const view = cell && this.views.get(cell)
     if (!view) return
@@ -130,11 +141,11 @@ export class NotebookView {
   setType(cell, type) {
     if (cell.get('type') === type) return
     cell.set('type', type)
-    this.views.get(cell).edit() // comme Jupyter : le texte s'affiche mis en forme après exécution
+    this.views.get(cell).edit() // like Jupyter: the text is displayed formatted after running
     this.select(cell)
   }
 
-  /** « # Titre » en tête de cellule, comme les touches 1 à 6 de Jupyter. */
+  /** "# Title" at the top of the cell, like keys 1 to 6 in Jupyter. */
   setHeading(cell, level) {
     this.setType(cell, 'markdown')
     const text = cell.get('source')
@@ -172,7 +183,7 @@ export class NotebookView {
     if (!inOutputs && !e.target.classList.contains('cell') || e.altKey && e.key !== 'Enter') return
     const cell = this.selected
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'a') {
-      // Tout sélectionner, sans déborder de la sortie ou de la cellule.
+      // Select all, without going beyond the output or the cell.
       const view = this.views.get(cell)
       e.preventDefault()
       return getSelection().selectAllChildren(inOutputs ? view.outputs : view.main)
@@ -195,18 +206,18 @@ export class NotebookView {
         const last = this.deleted.pop()
         if (last) this.insertAt(Math.min(last.at, this.cells.length), last.content)
       },
-      f: () => this.format(cell), // en mode commande seulement : Firefox prend Maj+Alt+F et Ctrl+Maj+F
+      f: () => this.format(cell), // in command mode only: Firefox takes Shift+Alt+F and Ctrl+Shift+F
       m: () => this.setType(cell, 'markdown'), y: () => this.setType(cell, 'code'), r: () => this.setType(cell, 'raw'), M: () => this.merge(cell)
     }
     for (let level = 1; level <= 6; level++) editing[level] = () => this.setHeading(cell, level)
-    if (accelerator && key !== 'Enter') return // Ctrl+C, Ctrl+R… restent au navigateur
+    if (accelerator && key !== 'Enter') return // Ctrl+C, Ctrl+R… are left to the browser
     const action = reading[key] ?? (this.readOnly ? null : editing[key])
     if (!action) return
     e.preventDefault()
     action()
   }
 
-  /** Met une cellule en forme, seulement à la demande : jamais à l'exécution. */
+  /** Formats a cell, only on request: never when running. */
   format(cell) {
     formatter.load().then(() => this.views.get(cell)?.format())
   }
@@ -215,7 +226,7 @@ export class NotebookView {
     if (this.readOnly) return
     const view = this.views.get(cell)
     if (cell.get('type') === 'code') {
-      this.ranHere = cell // si elle appelle input(), le champ prendra le focus
+      this.ranHere = cell // if it calls input(), the field will get the focus
       this.controls.run(cell.get('id'))
     } else if (cell.get('type') === 'markdown') view.preview()
     if (!advance) return this.select(cell)
@@ -235,7 +246,7 @@ export class NotebookView {
   }
 }
 
-/** Un clic dans la marge des numéros place le curseur sur cette ligne, sauf sur les flèches de repli. */
+/** A click in the line number gutter puts the cursor on this line, except on the folding arrows. */
 const clickableMargin = (el, editorOf) => el.addEventListener('mousedown', e => {
   const editor = editorOf()
   if (!editor || editor.state.readOnly || e.button || !e.target.closest('.cm-gutters') || e.target.closest('.cm-foldGutter span')) return
@@ -244,7 +255,7 @@ const clickableMargin = (el, editorOf) => el.addEventListener('mousedown', e => 
   editor.focus()
 })
 
-/** Fichier Python : un seul éditeur, et son terminal en dessous. */
+/** Python file: a single editor, and its terminal below. */
 export class ScriptView {
   constructor(doc, {awareness, readOnly = false, controls, onFocus}) {
     Object.assign(this, {awareness, readOnly, controls, script: true})
@@ -262,12 +273,12 @@ export class ScriptView {
 
   codeBefore = () => []
   find = () => this.view
-  /** Ce qui défile : l'éditeur, pas la page. */
+  /** What scrolls: the editor, not the page. */
   get scroller() {
     return this.view.editor.scrollDOM
   }
 
-  /** Échap sort de l'éditeur ; F, Entrée et Ctrl+Entrée agissent alors comme dans un notebook. */
+  /** Escape leaves the editor; F, Enter and Ctrl+Enter then act as in a notebook. */
   select() {
     this.view.el.focus({preventScroll: true})
   }
@@ -300,7 +311,7 @@ export class ScriptView {
   }
 }
 
-/** Fichier texte simple, partagé et enregistré au fil de la frappe. Même apparence que les cellules de code et les fichiers Python. */
+/** Plain text file, shared and saved as it is typed. Same look as code cells and Python files. */
 export class TextView {
   constructor(doc, {title, awareness, readOnly = false, onFocus}) {
     const text = textOf(doc), csv = isCsv(title)
@@ -312,8 +323,8 @@ export class TextView {
       state: EditorState.create({
         doc: text.toString(),
         extensions: [
-          Prec.highest(keymap.of(yUndoManagerKeymap)), basicSetup, csv ? csvColumns : EditorView.lineWrapping, // une ligne de tableau ne se replie pas
-          EditorView.contentAttributes.of({'aria-label': 'Contenu du fichier', spellcheck: String(!csv)}),
+          Prec.highest(keymap.of(yUndoManagerKeymap)), basicSetup, csv ? csvColumns : EditorView.lineWrapping, // a table row does not wrap
+          editorLanguage, EditorView.contentAttributes.of(() => ({'aria-label': String(t('Contenu du fichier', 'File content')), spellcheck: String(!csv)})),
           EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
           yCollab(text, awareness ?? null, {undoManager: new Y.UndoManager(text)})
         ]
@@ -335,9 +346,9 @@ class CellView {
     this.cell = cell
     this.nb = notebook
     this.rendered = []
-    const ro = notebook.readOnly, {script} = notebook // un fichier Python a ses boutons en haut de la page
+    const ro = notebook.readOnly, {script} = notebook // a Python file has its buttons at the top of the page
     this.count = h('span', {className: 'count'})
-    this.runButton = h('button', {className: 'run', title: 'Exécuter (Maj+Entrée)', ariaLabel: 'Exécuter la cellule', onclick: () => notebook.runCell(cell, false)}, icon('play'))
+    this.runButton = h('button', {className: 'run', title: t('Exécuter (Maj+Entrée)', 'Run (Shift+Enter)'), ariaLabel: t('Exécuter la cellule', 'Run the cell'), onclick: () => notebook.runCell(cell, false)}, icon('play'))
     this.typeButton = h('button', {onclick: () => notebook.setType(cell, cell.get('type') === 'code' ? 'markdown' : 'code')})
     this.main = h('div', {className: 'editor'})
     this.outputs = h('div', {className: 'outputs', tabIndex: -1})
@@ -347,12 +358,12 @@ class CellView {
       h('div', {className: 'body'}, this.main, !script && [this.outputs, this.prompt]),
       !ro && !script && h('div', {className: 'cell-tools'},
         this.typeButton,
-        h('button', {className: 'format', textContent: 'Mettre en forme', title: 'Remettre le code au propre (F en mode commande)', onclick: () => notebook.format(cell)}),
-        h('button', {textContent: '+ Cellule', title: 'Ajouter une cellule dessous', onclick: () => notebook.insertAfter(cell)}),
-        h('button', {textContent: 'Supprimer', onclick: () => notebook.remove(cell)})))
+        h('button', {className: 'format', textContent: t('Mettre en forme', 'Format'), title: t('Remettre le code au propre (F en mode commande)', 'Tidy up the code (F in command mode)'), onclick: () => notebook.format(cell)}),
+        h('button', {textContent: t('+ Cellule', '+ Cell'), title: t('Ajouter une cellule dessous', 'Add a cell below'), onclick: () => notebook.insertAfter(cell)}),
+        h('button', {textContent: t('Supprimer', 'Delete'), onclick: () => notebook.remove(cell)})))
     this.el.dataset.cell = cell.get('id')
     this.el.tabIndex = -1
-    // Cliquer à côté du code sélectionne la cellule sans entrer dans l'éditeur.
+    // Clicking beside the code selects the cell without entering the editor.
     this.el.addEventListener('mousedown', e => {
       if (!e.target.closest('.cm-editor, button, a, .outputs')) setTimeout(() => notebook.select(cell))
     })
@@ -364,7 +375,7 @@ class CellView {
     if (type !== this.type) {
       this.type = type
       this.el.dataset.type = type
-      this.typeButton.textContent = type === 'code' ? 'Passer en texte' : 'Passer en code'
+      put(this.typeButton, 'textContent', type === 'code' ? t('Passer en texte', 'Turn into text') : t('Passer en code', 'Turn into code'))
       if (type === 'markdown' && this.cell.get('source').length) this.preview()
       else this.edit()
     } else if (this.previewing) this.preview()
@@ -372,7 +383,7 @@ class CellView {
     this.el.dataset.state = state ?? ''
     const count = this.cell.get('count')
     this.count.textContent = type !== 'code' ? '' : state === 'running' ? '[*]' : state === 'queued' ? '[…]' : `[${count ?? ' '}]`
-    if (this.nb.script) return // ses sorties sont dans le terminal
+    if (this.nb.script) return // its outputs are in the terminal
     this.renderOutputs()
     this.renderPrompt()
   }
@@ -383,7 +394,7 @@ class CellView {
     this.asked = asked
     this.prompt.hidden = !asked
     if (!asked) return this.prompt.replaceChildren()
-    const input = !this.nb.readOnly && h('input', {type: asked.hidden ? 'password' : 'text', ariaLabel: asked.text || 'Réponse à input()', autocomplete: 'off', placeholder: 'Répondre, puis Entrée',
+    const input = !this.nb.readOnly && h('input', {type: asked.hidden ? 'password' : 'text', ariaLabel: asked.text || t('Réponse à input()', 'Answer to input()'), autocomplete: 'off', placeholder: t('Répondre, puis Entrée', 'Answer, then Enter'),
       onkeydown: e => {
         if (e.key === 'Escape') this.nb.select(this.cell)
         if (e.key !== 'Enter') return
@@ -395,7 +406,7 @@ class CellView {
     if (input && this.nb.ranHere === this.cell) input.focus()
   }
 
-  // Yjs rend les mêmes objets tant qu'une sortie n'a pas changé : on ne redessine que le reste.
+  // Yjs returns the same objects as long as an output has not changed: only the rest is redrawn.
   renderOutputs() {
     const items = this.type === 'code' ? this.cell.get('outputs').toArray() : []
     let same = 0
@@ -411,7 +422,7 @@ class CellView {
     this.previewing = true
     const el = markdown(this.cell.get('source').toString(), this.cell.get('attachments'))
     if (!this.nb.readOnly) {
-      el.title = 'Double-cliquer pour modifier'
+      put(el, 'title', t('Double-cliquer pour modifier', 'Double-click to edit'))
       el.addEventListener('dblclick', () => (this.edit(), this.focus()))
     }
     this.main.replaceChildren(el)
@@ -437,7 +448,7 @@ class CellView {
               {key: 'Alt-Enter', run: () => (this.nb.runCell(this.cell), this.nb.insertAfter(this.cell), true)},
               {key: 'Ctrl-Shift--', run: v => (this.nb.split(this.cell, v.state.selection.main.head), true)}
             ]),
-            // Échap ferme d'abord la liste de complétion, puis passe en mode commande.
+            // Escape first closes the completion list, then switches to command mode.
             {key: 'Escape', run: v => completionStatus(v.state) === 'active' ? false : (this.nb.select(this.cell), true)},
             ...yUndoManagerKeymap
           ])),
@@ -446,7 +457,7 @@ class CellView {
           keymap.of([indentWithTab]),
           indentUnit.of('    '),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({'aria-label': this.type === 'code' ? 'Code Python' : 'Texte Markdown'}),
+          editorLanguage, EditorView.contentAttributes.of(() => ({'aria-label': String(this.type === 'code' ? t('Code Python', 'Python code') : t('Texte Markdown', 'Markdown text'))})),
           this.type === 'code' ? python() : [],
           EditorState.readOnly.of(ro),
           EditorView.editable.of(!ro),
@@ -456,14 +467,14 @@ class CellView {
     })
   }
 
-  /** Met le code en forme, si Ruff est chargé et le code valide. */
+  /** Formats the code, if Ruff is loaded and the code valid. */
   format() {
     if (!this.editor || this.type !== 'code') return
     const {state} = this.editor
     const before = state.doc.toString()
     const after = formatter.format(before)
     if (after === null) return
-    this.undo.stopCapturing() // Ctrl+Z annule d'abord la mise en forme seule
+    this.undo.stopCapturing() // Ctrl+Z first undoes the formatting alone
     this.editor.dispatch({changes: formatter.changes(before, after), selection: {anchor: formatter.follow(before, after, state.selection.main.head)}})
     this.undo.stopCapturing()
   }

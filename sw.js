@@ -1,9 +1,9 @@
-// 1. Ajoute les en-têtes d'isolation que les hébergeurs statiques (GitHub Pages) ne permettent pas de régler :
-//    SharedArrayBuffer devient disponible, donc on peut interrompre un calcul sans perdre les variables.
-// 2. Garde l'environnement Python et l'application : pas de nouveau téléchargement, travail possible hors ligne.
+// 1. Adds the isolation headers that static hosts (GitHub Pages) do not let you set:
+//    SharedArrayBuffer becomes available, so a computation can be interrupted without losing the variables.
+// 2. Keeps the Python environment and the application: no new download, work possible offline.
 const PYTHON = 'belay-python'
 const APP = 'belay-app'
-// Adresses versionnées, au contenu immuable : le cache fait foi.
+// Versioned addresses, with immutable content: the cache is authoritative.
 const immutable = url => /^https:\/\/(cdn\.jsdelivr\.net\/(pyodide\/v|npm\/(@[^/]+\/)?[^/]+@\d)|files\.pythonhosted\.org\/packages\/)/.test(url)
 
 addEventListener('install', () => skipWaiting())
@@ -20,7 +20,7 @@ async function python(request) {
   const hit = await cache.match(request.url)
   if (hit) return hit
   const r = await fetch(request.url, {mode: 'cors', credentials: 'omit'})
-  if (r.ok) await cache.put(request.url, r.clone()).catch(() => {}) // quota plein : on continue sans cache
+  if (r.ok) await cache.put(request.url, r.clone()).catch(() => {}) // quota full: go on without cache
   return r
 }
 
@@ -28,7 +28,7 @@ async function application(request) {
   const cache = await caches.open(APP)
   let r
   try {
-    // L'hébergeur autorise 10 minutes de cache : on revérifie, pour ne jamais mélanger deux versions.
+    // The host allows 10 minutes of cache: we check again, so as never to mix two versions.
     r = await fetch(request, {cache: 'no-cache'})
     if (r.ok) cache.put(request, r.clone()).catch(() => {})
   } catch (e) {

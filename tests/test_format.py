@@ -1,4 +1,4 @@
-"""Mise en forme du code, seulement à la demande."""
+"""Code formatting, only on request."""
 from common import *
 problems = []
 def check(label, got, want):
