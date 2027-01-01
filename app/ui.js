@@ -355,7 +355,7 @@ export function sideTabs(sidebar, label, tabs, onSelect) {
   const ids = [...parts.keys()]
   let current = null
   function select(id) {
-    if (id === current) return
+    if (id === current || !parts.has(id)) return
     if (current) parts.get(current).scroll = parts.get(current).panel.scrollTop
     current = id
     for (const [key, {tab, panel}] of parts) {
@@ -379,6 +379,14 @@ export function sideTabs(sidebar, label, tabs, onSelect) {
     select,
     get current() { return current },
     panel: id => parts.get(id).panel,
+    /** Onglet ouvert et défilement de chacun, à retenir pour retrouver l'écran. */
+    where: () => ({tab: current, scrolls: ids.map(id => (id === current ? parts.get(id).panel.scrollTop : parts.get(id).scroll))}),
+    /** À appeler une fois les onglets remplis. */
+    goBack({tab, scrolls}) {
+      select(tab)
+      ids.forEach((id, k) => (parts.get(id).scroll = scrolls[k] ?? 0))
+      parts.get(current).panel.scrollTop = parts.get(current).scroll
+    },
     /** Repères affichés sur l'onglet, avec leur équivalent en toutes lettres. */
     mark(id, text, ...nodes) {
       const {tab, marks, name} = parts.get(id)
@@ -396,6 +404,22 @@ export function sideTabs(sidebar, label, tabs, onSelect) {
       alerts.hidden = !rows.size
     }
   }
+}
+
+export const SCREEN = 'belay:screen:'
+
+/**
+ * L'écran tel qu'on l'a laissé, pour le retrouver au rechargement : noté quand la page se ferme ou passe à l'arrière-plan.
+ * read() rend ce qu'il faut retenir, ou rien tant que l'écran n'est pas prêt.
+ */
+export function screenMemory(scope, read) {
+  const keep = () => {
+    const screen = read()
+    if (screen) localStorage[SCREEN + scope] = JSON.stringify(screen)
+  }
+  addEventListener('pagehide', keep)
+  document.addEventListener('visibilitychange', () => document.hidden && keep())
+  return {keep, last: () => JSON.parse(localStorage[SCREEN + scope] ?? 'null')}
 }
 
 const WIDTH = 'belay:sidebar-width'

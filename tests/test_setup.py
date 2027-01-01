@@ -74,7 +74,7 @@ with site() as (browser, url):
     z = zipfile.ZipFile(dl.value.path()); assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Vite" in z.read("Bob-x_évaluation.txt").decode()
     # Remplacer, puis supprimer le fichier : le travail d'Alice reste dans ses archives
     choose_text(prof, "v2.txt", b"Nouvelle question :"); act(prof, "évaluation", "Remplacer le fichier…"); expect(badge).to_have_text("0 sur 2")
-    alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); old = alice.locator(".item", has_text="Questions Elara (retiré).txt"); old.click(timeout=45_000)
+    alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); side(alice, "Mes notebooks"); old = alice.locator(".item", has_text="Questions Elara (retiré).txt"); old.click(timeout=45_000)
     expect(alice.locator(".text-file")).to_contain_text("Très bien, été 😀"); alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Nouvelle question")
     act(prof, "évaluation", "Supprimer…"); expect(alice.get_by_role("button", name="Évaluer la formation")).to_be_hidden(timeout=8_000); expect(prof.get_by_role("button", name="Voir les évaluations")).to_be_hidden()
     step("évaluation remplacée puis supprimée, réponses gardées dans les archives")

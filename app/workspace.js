@@ -1,8 +1,8 @@
 // Zone principale commune aux deux rôles : barre d'outils et notebook sélectionné.
 import {h} from './dom.js'
-import {NotebookView, ScriptView, TextView} from './view.js'
+import {NotebookView, ScriptView, TextView, placeIn, returnTo} from './view.js'
 import {extensionOf, fileOf, isFile, isPlain, isScript, isText} from './notebook.js'
-import {ImageView, canOpen, save} from './open.js'
+import {ImageView, canOpen, opensDirectly, save} from './open.js'
 import {icon, iconButton, lock, shortcutsButton, showShortcuts} from './ui.js'
 
 const STATUS = {off: 'Python arrêté', loading: 'Démarrage de Python…', idle: 'Python prêt', busy: 'Calcul en cours'}
@@ -15,7 +15,47 @@ export class Workspace {
 
   empty(...content) {
     this.close()
+    this.resume = null
     this.fill(h('div', {className: 'empty'}, ...content))
+  }
+
+  // --- rechargement de la page : this.resume dit où l'on en était dans le fichier attendu, {key, scroll, cell, focused, cursor, auto} ---
+  /** À retenir pour retrouver l'écran ; null si rien n'est ouvert. */
+  where() {
+    return this.key ? {key: this.key, scroll: this.el.scrollTop, ...placeIn(this.el)} : this.resume
+  }
+
+  /** Message à la place d'un fichier qui n'est pas encore là : il reste celui qu'on a demandé. */
+  wait(key, ...content) {
+    const resume = this.resume?.key === key ? this.resume : {key}
+    this.empty(...content)
+    this.resume = resume
+  }
+
+  /** Vrai si Belay rouvre de lui-même un fichier qui poserait une question ou se téléchargerait : il attend alors un clic. */
+  holds(key, title, doc, open) {
+    if (this.resume?.key !== key || !this.resume.auto || opensDirectly(title, doc)) return false
+    this.resume.auto = false
+    const large = canOpen(title, doc)
+    this.wait(key, h('p', {}, large ? `« ${title} » est un grand fichier : il ne se rouvre pas tout seul.` : `« ${title} » s’ouvre en dehors de Belay.`),
+      h('button', {className: 'primary', onclick: open}, large ? 'Ouvrir…' : 'Télécharger'))
+    return true
+  }
+
+  /** Revient au même endroit, et y reste le temps que les éditeurs et les images prennent leur taille, sauf si l'on agit avant. */
+  goBack(place) {
+    returnTo(this.view, place)
+    const put = () => (this.el.scrollTop = place.scroll ?? 0), sizes = new ResizeObserver(put), acted = new AbortController()
+    const settle = (this.settle = () => {
+      sizes.disconnect()
+      acted.abort()
+      clearTimeout(timer)
+      this.settle = null
+    })
+    const timer = setTimeout(settle, 3000)
+    for (const type of ['wheel', 'pointerdown', 'keydown']) addEventListener(type, settle, {capture: true, passive: true, signal: acted.signal})
+    put()
+    sizes.observe(this.view.el)
   }
 
   /** Barre gardée au-dessus du contenu quand il change ; null pour l'enlever. */
@@ -32,6 +72,7 @@ export class Workspace {
   }
 
   close() {
+    this.settle?.()
     this.view?.destroy()
     this.forget?.()
     this.view = this.statusEl = null
@@ -45,6 +86,8 @@ export class Workspace {
   open(nb) {
     if (this.key === nb.key && !nb.source) return
     this.close()
+    const resume = this.resume?.key === nb.key && this.resume
+    this.resume = null
     this.key = nb.key
     const text = isText(nb.doc), script = isScript(nb.doc), plain = isPlain(nb.doc), image = isFile(nb.doc)
     // Python, ou l'autre côté, peut remplacer le contenu par un autre type de fichier : l'éditeur change avec lui.
@@ -83,6 +126,7 @@ export class Workspace {
     this.plain = plain
     this.setContext(nb.key, nb.context)
     this.el.scrollTop = 0
+    if (resume) this.goBack(resume)
     if (nb.status && c) this.setStatus(nb.key, nb.status)
   }
 

@@ -37,7 +37,9 @@ with site() as (browser, url):
     dialog(prof).get_by_role("button", name="Annuler").click(); expect(dialog(prof)).to_have_count(0); title(prof, "nb"); prof.wait_for_timeout(500); label(prof, "gros.csv").click()
     with prof.expect_download() as dl: dialog(prof).get_by_role("button", name="Télécharger").click()
     check("Gros fichier téléchargé", pathlib.Path(dl.value.path()).read_bytes() == BIG); title(prof, "nb"); prof.wait_for_timeout(500); label(prof, "gros.csv").click(); dialog(prof).get_by_role("button", name="Ouvrir dans l’éditeur").click(); title(prof, "gros.csv"); check("Gros fichier ouvert", lines(prof)[:2] == ["n;texte", "0;ligne 0"], lines(prof)[:3])
-    content(prof).click(); prof.keyboard.press("Control+Home"); prof.keyboard.type("X"); prof.reload(); prof.locator(".nb-head h2").wait_for(timeout=15_000); check("Rechargé aussitôt : rien de perdu", grab(prof, "gros.csv") == b"X" + BIG); step("gros fichier")
+    content(prof).click(); prof.keyboard.press("Control+Home"); prof.keyboard.type("X"); prof.reload(); prof.locator(".workspace").get_by_role("button", name="Ouvrir…").click(timeout=15_000)  # un grand fichier ne se rouvre pas tout seul
+    with prof.expect_download() as dl: dialog(prof).get_by_role("button", name="Télécharger").click()
+    check("Rechargé aussitôt : rien de perdu", pathlib.Path(dl.value.path()).read_bytes() == b"X" + BIG); step("gros fichier")
     # L'apprenant ouvre et modifie sa copie ; une mise à jour ne lui fait rien perdre
     alice = new_page(browser, "Alice", problems); alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click(); prof.get_by_role("button", name="Accepter").click(timeout=45_000); alice.get_by_role("button", name="Ajouter", exact=True).wait_for(timeout=20_000)
     act(prof, "TP", "Distribuer ce répertoire…"); prof.get_by_role("button", name="Envoyer").click(); side(alice, "Mes notebooks"); label(alice, "gros.csv").wait_for(timeout=30_000); title(alice, "nb"); check("Le premier notebook s'ouvre à l'arrivée", True)

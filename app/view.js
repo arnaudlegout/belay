@@ -16,6 +16,26 @@ const snapshot = cell => ({
   count: cell.get('count'), attachments: cell.get('attachments') ?? null
 })
 
+/** Où l'on en est dans un fichier : la cellule choisie et, si l'on y écrivait, le curseur. */
+export function placeIn(el) {
+  const cell = el.querySelector('.cell.selected'), active = document.activeElement
+  if (!cell) return {}
+  const main = cell.contains(active) && active.closest('.cm-content') && EditorView.findFromDOM(active)?.state.selection.main
+  return {selected: true, cell: cell.dataset.cell, focused: active === cell, cursor: main && {anchor: main.anchor, head: main.head}}
+}
+
+/** Y revient, après un rechargement. view : l'une des vues ci-dessous. */
+export function returnTo(view, {selected, cell, focused, cursor}) {
+  const found = selected && view.find?.(cell, Boolean(cursor))
+  if (!found) return
+  found.el.classList.add('selected')
+  if (focused) found.el.focus({preventScroll: true})
+  if (!cursor || !found.editor) return
+  const end = found.editor.state.doc.length // le texte a pu changer entre-temps
+  found.editor.dispatch({selection: {anchor: Math.min(cursor.anchor, end), head: Math.min(cursor.head, end)}})
+  found.editor.focus()
+}
+
 export class NotebookView {
   /** @param controls {run(cellId), answer(cellId, texte), ask(question)} : agissent sur le noyau du propriétaire */
   constructor(doc, {awareness, readOnly = false, controls, onFocus, onHelp}) {
@@ -63,6 +83,15 @@ export class NotebookView {
     this.views.get(this.selected)?.el.classList.remove('selected')
     this.selected = cell
     this.views.get(cell)?.el.classList.add('selected')
+  }
+
+  /** edit : pour y écrire, même si elle s'affiche mise en forme. */
+  find(id, edit) {
+    const cell = this.cells.toArray().find(c => c.get('id') === id), view = this.views.get(cell)
+    if (!view) return
+    this.mark(cell)
+    if (edit && !view.editor) view.edit()
+    return view
   }
 
   /** Mode commande : la cellule elle-même a le focus, pas son éditeur. */
@@ -227,6 +256,7 @@ export class ScriptView {
   }
 
   codeBefore = () => []
+  find = () => this.view
 
   /** Échap sort de l'éditeur ; F, Entrée et Ctrl+Entrée agissent alors comme dans un notebook. */
   select() {
@@ -283,6 +313,7 @@ export class TextView {
     })
     this.el.addEventListener('focusin', () => (cell.classList.add('selected'), onFocus?.(null)))
     clickableMargin(this.el, () => this.editor)
+    this.find = () => ({el: cell, editor: this.editor})
   }
 
   destroy() {

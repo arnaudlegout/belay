@@ -7,7 +7,7 @@ import {forgetPending} from './store.js'
 import {authorize, backup, backupBox, browserName, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, pickBackup, ready, repair, restore, saved, savedAlone, supported} from './backup.js'
 import {Blobs} from './files.js'
 import {setupPage} from './setup.js'
-import {logo} from './ui.js'
+import {SCREEN, logo} from './ui.js'
 import {FOLDERS} from './template.js'
 
 const app = document.getElementById('app')
@@ -69,6 +69,7 @@ async function deleteSession(s) {
     for (const part of ['prof/', 'sent/', 'u/']) forgetPending(`belay/${s.id}/${part}`)
     await Blobs.removeAll('prof/' + s.id)
     localStorage.removeItem('belay:files:prof/' + s.id)
+    localStorage.removeItem(SCREEN + 'prof/' + s.id)
     localStorage.removeItem(PREFIX + s.id)
     forgetDate(s.id)
     return true

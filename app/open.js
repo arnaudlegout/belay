@@ -14,6 +14,9 @@ export const canOpen = (title, doc) => !isFile(doc) || Boolean(fileOf(doc)?.text
 /** Vrai si Belay peut l'ouvrir de lui-même, sans rien demander ni télécharger. */
 export const opensAlone = doc => !isFile(doc) && !isLarge(doc)
 
+/** Vrai s'il s'affiche sans poser de question ni rien télécharger. */
+export const opensDirectly = (title, doc) => opensAlone(doc) || isFile(doc) && canOpen(title, doc) && !fileOf(doc).text
+
 const late = () => alert('Le contenu de ce fichier n’est pas encore arrivé. Il viendra dès que la connexion sera établie.')
 const saveBytes = (name, bytes) => download(name, bytes, 'application/octet-stream')
 
@@ -28,7 +31,7 @@ export async function save(title, doc, load) {
 
 /** Rend ce qu'il faut afficher, {doc} ou {doc, source} (une copie à lire du document source), ou null s'il n'y a rien à afficher. */
 export async function toOpen(title, doc, load, readOnly = false) {
-  if (opensAlone(doc) || isFile(doc) && canOpen(title, doc) && !fileOf(doc).text) return {doc}
+  if (opensDirectly(title, doc)) return {doc}
   if (!canOpen(title, doc)) return save(title, doc, load), null
   const bytes = await load(doc)
   if (!bytes) return late(), null

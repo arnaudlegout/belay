@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, topBar, whilePressed, HIDDEN} from './ui.js'
+import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, screenMemory, topBar, whilePressed, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -415,6 +415,7 @@ export async function startTeacher(app, session, setup) {
     for (const {id} of learner.notebooks) if (remote.has(`${uid}/${id}`)) synchronize(uid, id)
     // L'évaluation est suivie en permanence, pour la garder même si l'apprenant part.
     await Promise.all(learner.notebooks.filter(n => n.source && n.source === evaluation()?.id).map(n => openRemote(uid, n.id)))
+    if (workspace.key?.startsWith(`u/${uid}/`)) workspace.view.show?.() // une image rouverte avant son arrivée
     const here = presence.get(uid)?.nb
     if (learner.notebooks.some(n => n.id === here)) await openRemote(uid, here)
     draw()
@@ -864,6 +865,7 @@ export async function startTeacher(app, session, setup) {
       const n = session.notebooks.find(n => n.id === id)
       const {doc, kernel, share, status} = own.get(id)
       const load = blobs.bytesOf
+      if (workspace.holds('prof/' + id, n.title, doc, () => show(kind, id))) return draw()
       if (workspace.key !== 'prof/' + id && !(await toOpen(n.title, doc, load)) || turn !== showing || !own.has(id)) return
       workspace.open({
         key: 'prof/' + id, title: n.title, context: audience(n), doc, load, awareness: share.awareness, status, readOnly: n.evaluation, exportable: true,
@@ -874,17 +876,18 @@ export async function startTeacher(app, session, setup) {
       const r = await openRemote(uid, id)
       if (turn !== showing) return
       // Le type du fichier n'est connu qu'une fois son contenu arrivé.
+      const key = `u/${uid}/${id}`, title = learner.notebooks.find(n => n.id === id)?.title ?? id, load = doc => loadFrom(uid, doc)
       if (isEmpty(r.doc)) {
-        workspace.empty(h('p', {}, online.has(uid) ? 'Ce fichier arrive…' : `Ce fichier de ${learner.name} n’a pas encore été consulté. Il s’affichera à sa prochaine connexion.`))
+        workspace.wait(key, h('p', {}, online.has(uid) ? 'Ce fichier arrive…' : `Ce fichier de ${learner.name} n’a pas encore été consulté. Il s’affichera à sa prochaine connexion.`))
         r.doc.once('update', () => turn === showing && show(kind, id, uid, inEveryone))
         return draw()
       }
-      const key = `u/${uid}/${id}`, title = learner.notebooks.find(n => n.id === id)?.title ?? id, load = doc => loadFrom(uid, doc)
       // « Voir chez tous » passe d'un apprenant à l'autre : rien ne s'y télécharge sans un clic.
       if (inEveryone && !canOpen(title, r.doc)) {
         workspace.empty(h('p', {}, 'Ce fichier s’ouvre en dehors de Belay.'), h('button', {className: 'primary', onclick: () => saveFile(title, r.doc, load)}, 'Télécharger'))
         return draw()
       }
+      if (workspace.holds(key, title, r.doc, () => show(kind, id, uid, inEveryone))) return draw()
       if (workspace.key !== key && !(await toOpen(title, r.doc, load)) || turn !== showing) return
       const order = t => cell => link.sendControl({t, nb: id, ...(typeof cell === 'string' && {cell})}, uid)
       workspace.open({
@@ -1050,6 +1053,24 @@ export async function startTeacher(app, session, setup) {
   }
   tabs.select('notebooks')
 
+  // --- rechargement : la page se retrouve comme on l'a laissée ---
+  let started = false
+  const screen = screenMemory('prof/' + session.id, () => started && {...tabs.where(), file: workspace.where(), everyone: everyone && {source: everyone.source, uid: everyone.uid}, expanded: [...expanded]})
+  /** Rouvre le dernier fichier ; faux s'il n'y en a pas, ou s'il n'existe plus. */
+  function reopen({file, everyone}) {
+    if (!file && !everyone) return false
+    workspace.resume = file && {...file, auto: true}
+    if (everyone && session.notebooks.some(n => n.id === everyone.source && n.version)) return showEveryone(everyone.source, everyone.uid), true
+    const mine = session.notebooks.find(n => file?.key === 'prof/' + n.id)
+    if (mine) return show('prof', mine.id), true
+    for (const [uid, l] of Object.entries(session.learners)) {
+      const n = l.notebooks.find(n => file?.key === `u/${uid}/${n.id}`)
+      if (n) return show('learner', n.id, uid), true
+    }
+    workspace.resume = null
+    return false
+  }
+
   const copy = async e => {
     await navigator.clipboard.writeText(invite)
     e.target.textContent = 'Lien copié'
@@ -1074,11 +1095,15 @@ export async function startTeacher(app, session, setup) {
       [backupBox(), h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')]),
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, sidebarResizer(sidebar), workspace.el))
   follow({session, blobs, hashes})
+  const last = screen.last()
+  last?.expanded.filter(accepted).forEach(uid => expanded.add(uid))
   if (setup) await applyTemplate(setup)
-  else if (!openFirst(ordered())) {
+  else if (!(last && reopen(last)) && !openFirst(ordered())) {
     workspace.empty(h('h2', {}, 'Importez vos notebooks'),
       h('p', {}, 'Ils restent dans votre navigateur tant que vous ne les montrez pas ou ne les distribuez pas.'),
       h('button', {className: 'primary', onclick: async () => importFiles(await pickFiles({directory: true}))}, 'Importer un répertoire'))
-    draw()
   }
+  draw()
+  if (last) tabs.goBack(last)
+  started = true
 }

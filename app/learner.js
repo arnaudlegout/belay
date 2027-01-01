@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {annotate, cellsOf, fileName, fileOf, isEmpty, isPlain, loadIpynb, makeCell, newId, contentOf, digest, keepExtension, titleOf, toIpynb, trackChanges} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, MAX_FILE, byTitle, hashOf, notebookPath, oldFiles, pathIn, placeOf, sizeText, withParents} from './files.js'
-import {HIDDEN, addButton, addItems, askFiles, askNew, askWhere, choose, editInPlace, icon, iconButton, lock, logo, menu, pickFiles, renameOnClick, sidebarToggle, sidebarResizer, sideTabs, topBar, whilePressed} from './ui.js'
+import {HIDDEN, addButton, addItems, askFiles, askNew, askWhere, choose, editInPlace, icon, iconButton, lock, logo, menu, pickFiles, renameOnClick, screenMemory, sidebarToggle, sidebarResizer, sideTabs, topBar, whilePressed} from './ui.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 import {canOpen, opensAlone, save as saveFile, toOpen} from './open.js'
@@ -288,6 +288,7 @@ export async function startLearner(app, {id, secret, teacher}) {
 
   /** Le formateur l'a retiré : la page se ferme, mais rien n'est effacé. Accepté à nouveau, il retrouve tout dans le même état. */
   function leave() {
+    screen.keep()
     removed = returning = true
     welcomed = me.admitted = false
     hand = expected = null
@@ -484,13 +485,14 @@ export async function startLearner(app, {id, secret, teacher}) {
   async function show(kind, nbId, auto = false) {
     const turn = ++showing, from = kind === 'own' ? own : live, {doc} = from.get(nbId), key = `${kind}/${nbId}`
     if (isEmpty(doc)) {
-      workspace.empty(h('p', {}, welcomed ? 'Ce fichier du formateur arrive…' : 'Ce fichier du formateur n’est pas encore arrivé. Il s’affichera à votre prochaine connexion avec lui.'))
+      workspace.wait(key, h('p', {}, welcomed ? 'Ce fichier du formateur arrive…' : 'Ce fichier du formateur n’est pas encore arrivé. Il s’affichera à votre prochaine connexion avec lui.'))
       doc.once('update', () => turn === showing && from.has(nbId) && show(kind, nbId))
       return draw()
     }
     const entry = (kind === 'own' ? me.notebooks : me.live).find(n => n.id === nbId), {title} = entry
     if (auto && !opensAlone(doc)) return
     if (entry.unread) delete entry.unread, save(), draw()
+    if (workspace.holds(key, title, doc, () => show(kind, nbId))) return draw()
     const shown = workspace.key === key ? {doc} : await toOpen(title, doc, blobs.bytesOf, kind === 'live')
     if (!shown || turn !== showing || !from.has(nbId)) return
     focused = null
@@ -727,12 +729,28 @@ export async function startLearner(app, {id, secret, teacher}) {
     topBar('', [sidebarToggle(), brand(), heading], [nameTag, state], [evaluate, help]),
     sidebar, sidebarResizer(sidebar), workspace.el)
 
+  // Au rechargement, ou accepté à nouveau, il retrouve la page comme il l'a laissée.
+  let started = false
+  const screen = screenMemory('learner/' + id, () => started && me.admitted && {...tabs.where(), file: workspace.where(), collapsed: [...collapsed]})
+  /** Rouvre le dernier fichier ; faux s'il n'y en a pas, ou s'il n'existe plus. */
+  function reopen(file) {
+    const [kind, nb] = file?.key.split('/') ?? []
+    if (!(kind === 'own' ? own : live).has(nb)) return false
+    workspace.resume = {...file, auto: true}
+    show(kind, nb)
+    return true
+  }
+
   /** Ouvre l'espace de l'apprenant, une fois accepté. */
   function enter() {
     returning = false
     app.replaceChildren(page)
-    if (!openFirst(me.notebooks.filter(n => !n.archived && !n.evaluation))) greet()
+    const last = screen.last()
+    last?.collapsed.forEach(name => collapsed.add(name))
+    if (!reopen(last?.file) && !openFirst(me.notebooks.filter(n => !n.archived && !n.evaluation))) greet()
     draw()
+    if (last) tabs.goBack(last)
+    started = true
     preload((done, total, failed) => {
       environment = done < total ? `Téléchargement de Python : ${done} sur ${total}`
         : failed ? 'Python est incomplet. Le reste sera téléchargé au premier usage.' : ''

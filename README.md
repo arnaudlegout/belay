@@ -22,6 +22,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 - **Notebooks** : un document Yjs par notebook, enregistré dans IndexedDB, importé et exporté en `.ipynb` (`app/notebook.js`). Les toutes dernières frappes sont aussi notées quand la page se ferme, pour ne rien perdre (`app/store.js`).
 - **Modèle de formation** : « Créer une formation préconfigurée » prépare `EspaceProf` (`notebook_prof.ipynb`, montré en direct aux apprenants, en lecture seule), `EspaceFormation` et `Exos` (contenu dans `app/template.js`). Une page intermédiaire (`app/setup.js`) propose d'importer le répertoire d'exercices, un fichier d'exemples du cours (distribué dans `EspaceFormation`) et le fichier d'évaluation, tous facultatifs.
 - **Barre de gauche** : deux onglets, « Notebooks » et « Apprenants » chez le formateur, « Mes notebooks » et « Formateur » chez l'apprenant (`sideTabs` dans `app/ui.js`). Les demandes d'aide et d'entrée s'affichent sous les onglets, quel que soit celui qui est ouvert. L'onglet « Apprenants » montre le nombre de connectés et d'appels ; un apprenant qui vient de partir passe en tête de liste. Le formateur, et lui seul, peut changer le nom d'un apprenant, par un double-clic ou F2 ; la page de l'apprenant le reprend tout de suite, ou à sa prochaine connexion. La poubelle à côté du nom retire un apprenant, après confirmation.
+- **Rechargement** : chacun retrouve sa page comme il l'a laissée : onglet, fichier ouvert (« Voir chez tous » compris), endroit dans le fichier, curseur, répertoires repliés (`screenMemory` dans `app/ui.js`, `goBack` dans `app/workspace.js`). C'est noté dans ce navigateur quand la page se ferme, donc aussi valable d'un jour à l'autre. Un grand fichier attend un clic pour se rouvrir. Python, lui, repart à neuf.
 - **Choisir quoi partager** : « Distribuer » et « En direct », en haut des notebooks, affichent combien de fichiers le sont en ce moment et ouvrent une liste à cocher de toute la formation, par répertoire. Dans « Distribuer », ce que les apprenants ont déjà, à jour, est grisé. Seul ce qui est coché est envoyé : un notebook part sans les autres fichiers de son répertoire si on ne les coche pas aussi.
 - **Voir chez tous** : un onglet par apprenant, avec son notebook que le formateur peut modifier et exécuter (`app/everyone.js`). Un onglet signale une demande d'aide ou une erreur.
 - **Deux façons de partager** : « Montrer en direct » fait suivre un fichier du formateur en lecture seule, et chaque apprenant en garde une copie synchronisée, consultable sans le formateur. « Distribuer » donne à chacun son exemplaire, que lui et le formateur peuvent modifier. Arrêter le direct laisse les copies en place ; « Retirer chez les apprenants » les efface.
@@ -85,6 +86,7 @@ Ils pilotent Chrome et passent par les vrais relais publics :
     uv run --with playwright python tests/test_learner.py
     uv run --with playwright python tests/test_group.py
     uv run --with playwright python tests/test_offline.py
+    uv run --with playwright python tests/test_reload.py
 
 Pour tester le site publié plutôt que la copie locale, donnez son adresse dans la variable `BELAY_URL`.
 
