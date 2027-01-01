@@ -4,7 +4,7 @@ import {startTeacher} from './teacher.js'
 import {startLearner} from './learner.js'
 import {newId} from './notebook.js'
 import {forgetPending} from './store.js'
-import {authorize, backup, backupBox, browserName, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, ready, repair, restore, saved, supported} from './backup.js'
+import {authorize, backup, backupBox, browserName, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, pickBackup, ready, repair, restore, saved, savedAlone, supported} from './backup.js'
 import {Blobs} from './files.js'
 import {setupPage} from './setup.js'
 import {logo} from './ui.js'
@@ -165,32 +165,57 @@ function home() {
 
   const mine = h('section'), autosave = h('section')
   const found = h('span', {role: 'status'})
+  const RECOVER = 'Restaurer des formations perdues'
+  let empty = false // le répertoire de sauvegarde ne contient aucune formation : inutile d'y chercher
+  let searched = false // recherche sans résultat : le bouton propose alors un autre répertoire
+  const result = (text, again) => {
+    found.textContent = text
+    searched = again
+    recover.textContent = again ? 'Choisir un autre répertoire…' : RECOVER
+  }
+
+  /** Cherche les formations perdues dans le répertoire de sauvegarde ou, s'il n'y en a pas, dans celui que l'on montre : celui qui les réunit toutes, ou celui d'une seule formation. */
+  async function search() {
+    const known = backup.directory && backup.state !== 'gone' && !empty && !searched
+    let root = backup.directory
+    if (known) {
+      if (!(await authorize()) && backup.directory) return result(`L’accès au répertoire « ${root.name} » n’a pas été autorisé.`, true)
+    } else if (!(root = await pickBackup())) return
+    result('Recherche…', searched)
+    const alone = await savedAlone(root)
+    const all = [alone, ...(await saved(root))].filter(Boolean).sort((a, b) => b.index.savedAt - a.index.savedAt)
+      .filter((e, k, list) => list.findIndex(x => x.index.session.id === e.index.session.id) === k) // la plus récente de chacune
+    if (known && backup.state === 'gone') return result(`Le répertoire « ${root.name} » est introuvable.`, true)
+    // Un répertoire sans formation n'est pas retenu : ce serait y envoyer les prochaines sauvegardes par erreur.
+    if (!all.length) return result(`Le répertoire « ${root.name} » ne contient aucune formation sauvegardée.`, true)
+    if (!known && !alone) {
+      // Une sauvegarde qui sert déjà reste où elle est.
+      const inUse = backup.enabled && backup.state !== 'gone' && (!backup.granted || (await saved()).length > 0)
+      if (!inUse) await enable({directory: root})
+    }
+    const lost = all.filter(e => !localStorage[PREFIX + e.index.session.id])
+    for (const e of lost) {
+      found.textContent = `Restauration de « ${e.index.session.title} »…`
+      await bringBack(e)
+    }
+    if (root === backup.directory) entries = all
+    const restored = `${count(lost.length, 'formation')} restaurée${lost.length > 1 ? 's' : ''} : ${lost.map(e => e.index.session.title).join(', ')}.`
+    if (alone) result(`${lost.length ? restored : `« ${alone.index.session.title} » est déjà dans ce navigateur.`} Pour les autres, choisissez le répertoire qui les réunit.`, true)
+    else if (lost.length) result(restored, false)
+    else result(`Aucune formation perdue dans le répertoire « ${root.name} ».`, true)
+  }
   const recover = h('button', {title: 'Reprend dans le répertoire de sauvegarde les formations absentes de ce navigateur', onclick: async () => {
     recover.disabled = true
-    found.textContent = ''
     try {
-      // Répertoire connu : on le relit. Sinon Chrome demande de le montrer, en s'ouvrant sur les documents.
-      if (!(backup.directory && backup.state !== 'gone' ? await authorize() : (await enable(), backup.granted))) return
-      found.textContent = 'Recherche…'
-      const all = await saved()
-      const lost = all.filter(e => !localStorage[PREFIX + e.index.session.id])
-      for (const e of lost) {
-        found.textContent = `Restauration de « ${e.index.session.title} »…`
-        await bringBack(e)
-      }
-      entries = all
-      const where = `« ${backup.directory.name} »`
-      found.textContent = backup.state === 'gone' ? `Le répertoire ${where} est introuvable. Cliquez à nouveau pour le choisir.`
-        : lost.length ? `${count(lost.length, 'formation')} restaurée${lost.length > 1 ? 's' : ''} : ${lost.map(e => e.index.session.title).join(', ')}.`
-        : all.length ? 'Aucune formation perdue.' : `Aucune formation perdue : le répertoire ${where} ne contient pas de sauvegarde.`
+      await search()
     } catch (e) {
       console.warn('restauration', e)
-      found.textContent = `La restauration a échoué : ${e.message}`
+      result(`La restauration a échoué : ${e.message}`, true)
     } finally {
       recover.disabled = false
       drawSessions()
     }
-  }}, 'Restaurer des formations perdues')
+  }}, RECOVER)
   function drawSessions() {
     const local = sessions()
     const list = [...local.map(s => row(s, true, entries.find(e => e.index.session.id === s.id))),
@@ -219,6 +244,7 @@ function home() {
     const found = key ? await saved() : []
     if (known !== key) return
     entries = found
+    empty = Boolean(key) && !found.length
     drawSessions()
   }
   drawSessions()

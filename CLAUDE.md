@@ -45,7 +45,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - **Interruption de Python** : le signal se perd parfois dans CPython/WASM. `app/kernel.js` le renvoie jusqu'à l'accusé de réception ; ne pas simplifier.
 - **Service worker** : il fournit les en-têtes COOP/COEP nécessaires à `input()` et à l'arrêt du calcul, et recharge la page une fois à la première visite. Un fichier ajouté dans `app/` et chargé à la demande doit être connu de `app/preload.js` pour marcher hors ligne.
 - **Complétion** : Pylance (l'IntelliSense Python de VS Code) n'est pas libre ; on utilise Pyright, son moteur, par `browser-basedpyright`. Ses fichiers se donnent dans `initializationOptions.files`. Il demande un second worker, qu'on ignore exprès pour la mémoire (environ 700 Mo pour l'onglet avec un seul).
-- **Accès au disque** (`app/backup.js`) : l'autorisation et le sélecteur exigent un clic récent. Une page ne peut ni ouvrir un répertoire par son chemin, même écrit dans le code, ni connaître le chemin complet d'un répertoire choisi ; seul l'`id` donné au sélecteur fait retenir à Chrome le dernier emplacement. Si les données du site sont effacées, il faut le choisir à nouveau.
+- **Accès au disque** (`app/backup.js`) : l'autorisation et le sélecteur exigent un clic récent. Une page ne peut ni ouvrir un répertoire par son chemin, même écrit dans le code, ni connaître le chemin complet d'un répertoire choisi, ni remonter au répertoire qui le contient (d'où la restauration directe d'une formation dont on choisit le répertoire) ; seul l'`id` donné au sélecteur fait retenir à Chrome le dernier emplacement. Si les données du site sont effacées, il faut le choisir à nouveau.
 - **Chrome et Firefox sur la même machine** : la connexion peut échouer (adresses mDNS, voir le README). Ce n'est pas un défaut de Belay.
 - **Versions** : Pyodide 314 (Python 3.14). La 315 n'était qu'une alpha sans pandas. Numba n'existe pas dans Pyodide.
 
@@ -58,13 +58,11 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - Node n'est pas installé sur cette machine. Au besoin : `uvx --from nodejs-wheel npm …`.
 - `tests/common.py` remplace les sélecteurs de Chrome par des répertoires simulés : les vraies fenêtres ne se testent qu'à la main.
 
-## Où on en est (31 décembre 2026)
+## Où on en est (1er janvier 2027)
 
-Tout ce qui a été demandé est fait et publié. Reste à vérifier à la main :
+Tout ce qui a été demandé est fait et publié. L'utilisateur a vérifié à la main, dans Chrome, la sauvegarde automatique avec un vrai répertoire et l'import des exercices et de l'évaluation avec les vrais sélecteurs.
 
-- la sauvegarde automatique avec un vrai répertoire, dans Chrome ;
-- l'import des exercices et de l'évaluation avec les vrais sélecteurs de Chrome ;
-- une connexion entre deux réseaux différents, avant une vraie formation.
+Reste à vérifier à la main : une connexion entre deux réseaux différents, avant une vraie formation.
 
 Idées évoquées, à ne pas commencer sans demande :
 

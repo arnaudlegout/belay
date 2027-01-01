@@ -51,13 +51,35 @@ with site() as (browser, url):
     if SHOTS: other.screenshot(path=f"{SHOTS}/firefox-session.png")
     other.close()
 
-    recover = prof.get_by_role("button", name="Restaurer des formations perdues"); said = prof.locator(".recover [role=status]")
-    prof.goto(url); recover.click(); expect(said).to_have_text("Aucune formation perdue."); assert not prof.evaluate("window.picks")
+    recover = prof.locator(".recover button"); again = "Choisir un autre répertoire…"; said = prof.locator(".recover [role=status]")
+    prof.goto(url); recover.click(); expect(said).to_have_text("Aucune formation perdue dans le répertoire « Belay »."); assert not prof.evaluate("window.picks"); expect(recover).to_have_text(again)
     prof.reload(); prof.wait_for_timeout(500); prof.evaluate(WIPE); prof.reload()  # données effacées : un clic, le répertoire, et tout revient
-    expect(prof.locator(".sessions li")).to_have_count(0); recover.click(); expect(said).to_have_text("1 formation restaurée : Data 2027.")
+    expect(prof.locator(".sessions li")).to_have_count(0)
+    # Mauvais répertoire : rien n'est retenu, la sauvegarde ne s'y active pas, et le même bouton en propose un autre
+    prof.evaluate("window.backupDir = 'Photos'"); recover.click(); expect(said).to_have_text("Le répertoire « Photos » ne contient aucune formation sauvegardée."); expect(recover).to_have_text(again); expect(recover).to_be_enabled(); assert not box.is_checked()
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/recover-wrong.png")
+    recover.click(); prof.wait_for_timeout(300); assert prof.evaluate("window.picks") == ["belay", "belay"]
+    prof.evaluate("() => { window.real = showDirectoryPicker; window.showDirectoryPicker = async () => { throw new DOMException('', 'AbortError') } }"); recover.click(); prof.wait_for_timeout(200); expect(recover).to_be_enabled(); expect(said).to_contain_text("« Photos »")
+    prof.evaluate("() => { window.showDirectoryPicker = async () => { for await (const d of (await (await navigator.storage.getDirectory()).getDirectoryHandle('Belay')).values()) return d } }"); recover.click(); expect(said).to_have_text("1 formation restaurée : Data 2027. Pour les autres, choisissez le répertoire qui les réunit."); expect(recover).to_have_text(again); assert not box.is_checked()
+    # Répertoire de la formation elle-même : elle est restaurée, mais la sauvegarde ne s'y installe jamais
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/recover-alone.png")
+    recover.click(); expect(said).to_contain_text("« Data 2027 » est déjà dans ce navigateur."); files = prof.evaluate(LIST); box.click(); prof.wait_for_timeout(500); assert not box.is_checked()
+    prof.locator(".sessions a").click(); prof.locator("[data-invite]").wait_for(timeout=15_000); prof.locator(".own .item", has_text="notebook_prof").click(); expect(cell(prof, 0).locator(".outputs")).to_contain_text("sortie gardée"); assert prof.url == page_url and prof.evaluate(LIST) == files
+    # Retenu par une ancienne version : oublié à l'ouverture de l'accueil
+    prof.goto(url); prof.evaluate("""async () => { let d; for await (const x of (await (await navigator.storage.getDirectory()).getDirectoryHandle('Belay')).values()) d = x
+        await new Promise(ok => { const r = indexedDB.open('belay-backup', 1); r.onupgradeneeded = () => r.result.createObjectStore('settings'); r.onsuccess = () => { const t = r.result.transaction('settings', 'readwrite'); t.objectStore('settings').put(d, 'directory'); t.objectStore('settings').put(true, 'enabled'); t.oncomplete = () => (r.result.close(), ok()) } }) }""")
+    prof.reload(); prof.wait_for_timeout(700); assert not box.is_checked(); assert prof.evaluate(LIST) == files; prof.evaluate(WIPE); prof.reload()
+    prof.evaluate("window.backupDir = 'Belay'"); recover.click(); expect(said).to_have_text("1 formation restaurée : Data 2027."); expect(recover).to_have_text("Restaurer des formations perdues")
     assert "absente" not in prof.locator(".versions").inner_text(); expect(box).to_be_checked()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/recover.png")
-    step("bouton : rien de perdu, puis formation restaurée")
+    step("bouton : rien de perdu, mauvais répertoire refusé, formation restaurée seule ou avec les autres")
+    # Sauvegarde déjà activée dans un répertoire vide : le bouton en demande un autre tout de suite, et c'est lui qui sert ensuite
+    prof.reload(); prof.wait_for_timeout(500); prof.evaluate(WIPE); prof.reload(); prof.evaluate("window.backupDir = 'Photos'"); box.click(); expect(box).to_be_checked(); expect(prof.locator("main")).to_contain_text("dans le répertoire « Photos »"); prof.wait_for_timeout(300)
+    prof.evaluate("window.backupDir = 'Belay'"); recover.click(); expect(said).to_have_text("1 formation restaurée : Data 2027."); expect(prof.locator("main")).to_contain_text("dans le répertoire « Belay »")
+    # Sauvegarde en service : chercher ailleurs ne la déplace pas
+    prof.evaluate("async () => { const top = await navigator.storage.getDirectory(); const copy = async (a, b) => { for await (const e of a.values()) if (e.kind === 'file') { const w = await (await b.getFileHandle(e.name, {create: true})).createWritable(); await w.write(await e.getFile()); await w.close() } else await copy(e, await b.getDirectoryHandle(e.name, {create: true})) }; await copy(await top.getDirectoryHandle('Belay'), await top.getDirectoryHandle('Ancien', {create: true})) }")
+    recover.click(); expect(recover).to_have_text(again); prof.evaluate("window.backupDir = 'Ancien'"); recover.click(); expect(said).to_have_text("Aucune formation perdue dans le répertoire « Ancien »."); expect(prof.locator("main")).to_contain_text("dans le répertoire « Belay »")
+    prof.evaluate("window.backupDir = 'Belay'"); step("répertoire vide remplacé, sauvegarde en service laissée en place")
     prof.reload(); prof.wait_for_timeout(500); prof.evaluate(WIPE); prof.reload()
     prof.get_by_label("Nom de la formation").wait_for(); assert prof.locator(".sessions li").count() == 0 and not box.is_checked()
     box.click(); expect(prof.locator(".sessions li")).to_have_count(1); print("proposée :", prof.locator(".sessions li").inner_text())

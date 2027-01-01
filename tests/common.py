@@ -25,7 +25,7 @@ def step(msg): print(f"[{time.time()-T0:5.1f}s] {msg}")
 PICKERS = """(() => {
   const dir = async name => (await navigator.storage.getDirectory()).getDirectoryHandle(name, {create: true})
   const first = async (id, name) => { (window.picks ??= []).push(id); for await (const e of (await dir(name)).values()) return e; throw new DOMException('', 'AbortError') }
-  window.showDirectoryPicker = async ({id}) => id === 'belay' ? ((window.picks ??= []).push(id), dir('Belay')) : first(id, 'disque')
+  window.showDirectoryPicker = async ({id}) => id === 'belay' ? ((window.picks ??= []).push(id), dir(window.backupDir ?? 'Belay')) : first(id, 'disque')
   window.showOpenFilePicker = async ({id}) => [await first(id, 'texte')]
 })()"""
 FILL = """async ([where, files]) => { const top = await navigator.storage.getDirectory(); await top.removeEntry(where, {recursive: true}).catch(() => {})

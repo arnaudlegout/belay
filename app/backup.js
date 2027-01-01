@@ -101,6 +101,13 @@ async function checkPermission(ask) {
   if (!directory) return tell({granted: false}), false
   let p = await directory.queryPermission({mode: 'readwrite'})
   if (p !== 'granted' && ask) p = await directory.requestPermission({mode: 'readwrite'}).catch(() => 'prompt')
+  if (p === 'granted' && (await readIndex(directory))) {
+    // Répertoire d'une seule formation, retenu par une ancienne version : y sauvegarder rangerait les formations les unes dans les autres.
+    await setting('readwrite', s => s.put(false, 'enabled'))
+    await setting('readwrite', s => s.delete('directory'))
+    tell({enabled: false, granted: false, directory: null})
+    return false
+  }
   tell({granted: p === 'granted'})
   return backup.granted
 }
@@ -112,14 +119,16 @@ export const ready = (async () => {
   await checkPermission()
 })().catch(e => console.warn('sauvegarde', e))
 
-/** À appeler dans la foulée d'un clic. */
-export async function enable({change = false} = {}) {
-  if (change || !backup.directory || backup.state === 'gone') {
-    let directory
-    try {
-      directory = await showDirectoryPicker({id: 'belay', mode: 'readwrite', startIn: 'documents'})
-    } catch (e) {
-      if (e.name !== 'AbortError') throw e
+/** Demande un répertoire, sans rien retenir ; null si l'utilisateur annule. À appeler dans la foulée d'un clic. */
+export const pickBackup = () => showDirectoryPicker({id: 'belay', mode: 'readwrite', startIn: 'documents'}).catch(e => (e.name === 'AbortError' ? null : Promise.reject(e)))
+
+/** À appeler dans la foulée d'un clic, sauf si `directory` vient d'être choisi. */
+export async function enable({change = false, directory = null} = {}) {
+  if (directory || change || !backup.directory || backup.state === 'gone') {
+    directory ??= await pickBackup()
+    if (!directory) return tell({})
+    if (await readIndex(directory)) {
+      alert(`« ${directory.name} » est la sauvegarde d’une seule formation. Choisissez plutôt le répertoire dans lequel il se trouve, celui qui réunit toutes vos formations.`)
       return tell({})
     }
     await setting('readwrite', s => s.put(directory, 'directory'))
@@ -137,20 +146,26 @@ export async function disable() {
 export const authorize = () => checkPermission(true)
 
 // --- formations sauvegardées ---
-/** [{name, index}] : name est le sous-répertoire. */
-export async function saved() {
-  if (!backup.granted) return []
+/** [{root, name, index}] : name est le sous-répertoire de root, par défaut le répertoire de sauvegarde. */
+export async function saved(root = backup.granted ? backup.directory : null) {
+  if (!root) return []
   const found = []
   try {
-    for await (const dir of backup.directory.values()) {
+    for await (const dir of root.values()) {
       const index = dir.kind === 'directory' && (await readIndex(dir))
-      if (index) found.push({name: dir.name, index})
+      if (index) found.push({root, name: dir.name, index})
     }
   } catch (e) {
     console.warn('sauvegarde', e)
-    if (e.name === 'NotFoundError') tell({state: 'gone'})
+    if (e.name === 'NotFoundError' && root === backup.directory) tell({state: 'gone'})
   }
   return found.sort((a, b) => b.index.savedAt - a.index.savedAt)
+}
+
+/** La formation dont ce répertoire est lui-même la sauvegarde, sinon null. Une page ne peut pas remonter au répertoire qui le contient. */
+export async function savedAlone(dir) {
+  const index = await readIndex(dir)
+  return index && {dir, index}
 }
 
 async function restoreDocs(dir, index, names) {
@@ -166,8 +181,8 @@ async function restoreDocs(dir, index, names) {
 }
 
 /** Remet une formation sauvegardée dans ce navigateur ; elle n'y apparaît qu'une fois complète. */
-export async function restore({name, index}, title) {
-  const dir = await backup.directory.getDirectoryHandle(name)
+export async function restore({root, name, dir, index}, title) {
+  dir ??= await root.getDirectoryHandle(name)
   const {session, tree} = index
   const lost = await restoreDocs(dir, index, Object.keys(index.docs))
   const data = await dir.getDirectoryHandle('data').catch(missing)
