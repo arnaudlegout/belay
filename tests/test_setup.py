@@ -60,6 +60,7 @@ with site() as (browser, url):
     alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Le plus réussi"); ed = alice.locator(".text-file .cm-content"); ed.click(); alice.keyboard.press("Control+End"); alice.keyboard.type("Très bien, été 😀")
     alice.wait_for_timeout(500); expect(badge).to_have_text("1 sur 2"); expect(badge).to_have_attribute("title", "Évaluation remplie (1)\n• Alice\n\nPas encore remplie (1)\n• Bob/x"); alice.reload(); alice.get_by_role("button", name="Évaluer la formation").click()
     expect(alice.locator(".text-file")).to_contain_text("Très bien, été 😀", timeout=15_000); step("évaluation enregistrée toute seule")
+    side(prof, "Apprenants"); prof.get_by_role("button", name="Voir tous").click(); prof.locator(".everyone button", has_text="Alice").click(); expect(prof.locator(".workspace .empty")).to_contain_text("Alice remplit son évaluation"); prof.locator(".everyone button", has_text="Bob").click(); expect(prof.locator(".nb-head h2")).to_have_text("notebook_prof"); side(prof, "Notebooks")
     if SHOTS: alice.screenshot(path=f"{SHOTS}/evaluation.png")
     expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=30_000); prof.wait_for_timeout(1000)
     alice.goto("about:blank"); prof.reload(); expect(badge).to_have_text("1 sur 2", timeout=15_000)  # counting and collecting still possible even after she left

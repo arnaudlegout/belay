@@ -40,7 +40,7 @@ export async function startTeacher(app, session, setup) {
   const notice = h('p', {className: 'notice', hidden: true, role: 'status'})
   const own = new Map() // id -> {doc, erase, sent, kernel, share, status, modified}
   const remote = new Map() // `${uid}/${nb}` -> {doc, share, status}
-  let everyone = null // "See everyone's": {source, uid, nb}, the notebook and the learner on screen
+  let everyone = null // one tab per learner: {source, uid, key}, the file shown for all ("See everyone's") or null for the one each has open ("See all"), the learner and the file on screen
   const online = new Set()
   const waiting = new Map() // uid -> name
   const left = new Map() // uid -> time of departure, for the learners who left since the page was opened
@@ -186,6 +186,9 @@ export async function startTeacher(app, session, setup) {
     if (m.t === 'hand') presence.set(uid, {...p, hand: Boolean(m.up), about: {nb: m.nb, live: m.live}})
     if (m.t === 'where') {
       presence.set(uid, {...p, nb: m.nb, cell: m.cell})
+      // Kept with the course: the file on their screen is still known once they are away, or after a reload here.
+      const learner = session.learners[uid], at = {nb: m.nb ? String(m.nb) : null, live: m.live ? String(m.live) : null}
+      if (learner.at?.nb !== at.nb || learner.at?.live !== at.live) (learner.at = at), save()
       // The notebook they are working on is followed without asking; the others open on demand.
       if (session.learners[uid].notebooks.some(n => n.id === m.nb)) openRemote(uid, m.nb).then(draw)
     }
@@ -223,7 +226,7 @@ export async function startTeacher(app, session, setup) {
     for (const m of [left, presence]) m.delete(uid)
     expanded.delete(uid)
     save()
-    if (everyone?.uid === uid) everyone.uid = everyone.nb = null
+    if (everyone?.uid === uid) everyone.uid = everyone.key = null
     if (workspace.key?.startsWith(`u/${uid}/`)) workspace.empty(h('p', {}, t(`${name} ne fait plus partie de cette formation.`, `${name} is no longer part of this course.`)))
     draw()
     const own = `u/${uid}/`
@@ -853,40 +856,77 @@ export async function startTeacher(app, session, setup) {
   // --- display ---
   const bar = new EveryoneBar(uid => showEveryone(everyone.source, uid))
 
-  /** Opens the notebook of this learner or, failing that, of the first who received it. */
+  const spots = new Map() // "uid key" -> where the trainer was in this file, in the tab of this learner
+  function notePlace() {
+    if (everyone?.key && workspace.key === everyone.key) spots.set(`${everyone.uid} ${everyone.key}`, workspace.where())
+  }
+
+  /** Opens the copy of this learner or, failing that, of the first who received it; without source, the file each one has open. */
   function showEveryone(source, uid = null) {
-    everyone = {source, uid, nb: null}
+    notePlace()
+    // from one tab to another, and not on entering this view
+    everyone = {source, uid, key: null, between: everyone?.source === source}
     workspace.setBar(bar.el)
     draw()
   }
 
   function leaveEveryone() {
+    notePlace()
     everyone = null
     workspace.setBar(null)
+  }
+
+  /** The file on a learner's screen, the last one known if they are away: theirs, or the trainer's that they follow live. */
+  function activeOf(uid) {
+    const {at, notebooks} = session.learners[uid], followed = session.notebooks.find(n => n.id === at?.live && (n.live || n.shown))
+    return followed ? {kind: 'prof', id: followed.id} : {kind: 'learner', id: notebooks.find(n => n.id === at?.nb)?.id}
+  }
+
+  /** The trainer is working in the file on screen, and it still exists: it does not change under their hands when the learner opens another. */
+  function atWork() {
+    const el = document.activeElement, [, uid, id] = everyone.key.split('/')
+    return workspace.key === everyone.key && workspace.el.contains(el) && !bar.el.contains(el) &&
+      (everyone.key.startsWith('prof/') || session.learners[uid]?.notebooks.some(n => n.id === id))
+  }
+
+  /** In the tab of a learner who has no file to show. */
+  function nothingOpen(uid) {
+    const l = session.learners[uid]
+    showing++ // a file still on its way must not replace this text
+    workspace.empty(h('p', {}, l.at?.nb && l.at.nb === theirs(l)?.id ? t(`${l.name} remplit son évaluation.`, `${l.name} is filling in their evaluation.`)
+      : t(`Aucun fichier à montrer pour ${l.name} en ce moment. Le prochain que cet apprenant ouvrira s’affichera ici.`, `No file to show for ${l.name} right now. The next one this learner opens will show up here.`)))
   }
 
   function drawEveryone() {
     if (!everyone) return
     const {source} = everyone
-    if (!session.notebooks.some(n => n.id === source && n.version)) {
+    if (source && !session.notebooks.some(n => n.id === source && n.version)) {
       leaveEveryone()
       return workspace.empty(h('p', {}, t('Ce fichier n’est plus distribué.', 'This file is no longer distributed.')))
     }
     // Alphabetical order, fixed: a tab does not move when someone comes or goes.
     const people = Object.entries(session.learners).map(([uid, l]) => {
-      const nb = l.notebooks.find(n => n.source === source)?.id
-      const r = nb && remote.get(`${uid}/${nb}`)
-      if (nb && !r) openRemote(uid, nb).then(draw)
-      return {uid, name: l.name, nb, ready: Boolean(nb), online: online.has(uid), hand: presence.get(uid)?.hand, error: r && hasError(r.doc)}
+      const {kind, id} = source ? {kind: 'learner', id: l.notebooks.find(n => n.source === source)?.id} : activeOf(uid)
+      const none = !id || !source && id === theirs(l)?.id, copy = !none && kind === 'learner'
+      const r = copy && remote.get(`${uid}/${id}`)
+      if (copy && !r) openRemote(uid, id).then(draw)
+      return {uid, name: l.name, kind, id, none, key: none ? `none/${uid}/${id}` : copy ? `u/${uid}/${id}` : 'prof/' + id, ready: !source || !none, online: online.has(uid), hand: presence.get(uid)?.hand, error: r && hasError(r.doc)}
     }).sort((a, b) => byName(a.name, b.name))
     // After an update, the learner on screen has a new copy: we follow it.
     const ready = people.filter(p => p.ready)
-    const target = ready.find(p => p.uid === everyone.uid) ?? (everyone.nb ? null : ready.find(p => p.online) ?? ready[0])
-    if (target && target.nb !== everyone.nb) {
-      Object.assign(everyone, {uid: target.uid, nb: target.nb})
-      show('learner', target.nb, target.uid, true)
-    } else if (!target && !everyone.nb && !(workspace.key === null && workspace.el.querySelector('.nobody'))) {
-      workspace.empty(h('p', {className: 'nobody'}, t('Aucun apprenant n’a encore reçu ce fichier.', 'No learner has received this file yet.')))
+    const target = ready.find(p => p.uid === everyone.uid) ?? (everyone.key ? null : ready.find(p => p.online) ?? ready[0])
+    const moved = target && target.key !== everyone.key
+    if (moved && (source || !everyone.key || target.uid !== everyone.uid || !atWork())) {
+      notePlace()
+      Object.assign(everyone, {uid: target.uid, key: target.key})
+      // Each tab comes back to the place where it was left. When showing what each one has open, nobody clicked on this file: a large one waits to be asked for.
+      const place = spots.get(`${target.uid} ${target.key}`)
+      if (workspace.key === target.key) place && everyone.between && workspace.goBack(place) // the same file of the trainer, followed by both
+      else if (workspace.resume?.key !== target.key) workspace.resume = {...place, key: target.key, auto: !source}
+      if (target.none) nothingOpen(target.uid)
+      else show(target.kind, target.id, target.uid, true)
+    } else if (!target && !everyone.key && !(workspace.key === null && workspace.el.querySelector('.nobody'))) {
+      workspace.empty(h('p', {className: 'nobody'}, source ? t('Aucun apprenant n’a encore reçu ce fichier.', 'No learner has received this file yet.') : t('Aucun apprenant pour l’instant.', 'No learner yet.')))
     }
     bar.update(everyone.uid, people)
   }
@@ -901,7 +941,7 @@ export async function startTeacher(app, session, setup) {
       const n = session.notebooks.find(n => n.id === id)
       const {doc, kernel, share, status} = own.get(id)
       const load = blobs.bytesOf
-      if (workspace.holds('prof/' + id, n.title, doc, () => show(kind, id))) return draw()
+      if (workspace.holds('prof/' + id, n.title, doc, () => show(kind, id, uid, inEveryone))) return draw()
       if (workspace.key !== 'prof/' + id && !(await toOpen(n.title, doc, load)) || turn !== showing || !own.has(id)) return
       kernel.prepare?.()
       workspace.open({
@@ -1069,7 +1109,6 @@ export async function startTeacher(app, session, setup) {
     const stale = all.filter(n => n.version && sendable(n)).length
     const givenText = !given ? t('rien de distribué', 'nothing distributed') : t(`${countFr(given, 'fichier')} ${given > 1 ? 'distribués' : 'distribué'}${stale ? `, ${stale} à mettre à jour` : ''}`, `${countEn(given, 'file')} distributed${stale ? `, ${stale} to update` : ''}`)
     const liveText = live ? t(`${countFr(live, 'fichier')} en direct`, `${countEn(live, 'file')} live`) : t('rien en direct', 'nothing live')
-    const firstGiven = all.find(n => n.version)
     tabs.panel('notebooks').replaceChildren(...[
       h('div', {className: 'panel-tools'},
         addButton(addMenu, t('Créer ou importer des notebooks, des fichiers et des répertoires', 'Create or import notebooks, files and folders')),
@@ -1083,9 +1122,9 @@ export async function startTeacher(app, session, setup) {
     ].filter(Boolean))
     tabs.panel('learners').replaceChildren(...[
       learners.length > 0 && h('div', {className: 'panel-head'}, h('span', {}, t(`${present().length} en ligne sur ${learners.length}`, `${present().length} of ${learners.length} online`)),
-        firstGiven && h('button', {
-          title: t('Un onglet par apprenant, avec son exemplaire', 'One tab per learner, with their copy'),
-          onclick: () => showEveryone((shown?.version && !shown.evaluation ? shown : firstGiven).id)
+        h('button', {
+          title: t('Un onglet par apprenant, avec le fichier qu’il a ouvert en ce moment. Pour voir un même fichier chez tous : onglet « Notebooks », menu « ⋯ » du fichier.', 'One tab per learner, with the file they have open right now. To see the same file for everyone: “Notebooks” tab, “⋯” menu of the file.'),
+          onclick: () => showEveryone(null)
         }, t('Voir tous', 'See all'))),
       !learners.length && h('p', {className: 'hint'}, t('Envoyez le lien d’invitation. Chaque arrivée s’affichera en haut de cette barre, et vous l’accepterez d’un clic.', 'Send the invitation link. Each arrival will show up at the top of this bar, and you will accept it with a click.')),
       ...learners.map(drawLearner)
@@ -1096,12 +1135,12 @@ export async function startTeacher(app, session, setup) {
 
   // --- reload: the page comes back as it was left ---
   let started = false
-  const screen = screenMemory('prof/' + session.id, () => started && {...tabs.where(), file: workspace.where(), everyone: everyone && {source: everyone.source, uid: everyone.uid}, expanded: [...expanded]})
+  const screen = screenMemory('prof/' + session.id, () => started && {...tabs.where(), file: workspace.where(), everyone: everyone && {source: everyone.source, uid: everyone.uid}, spots: [...spots], expanded: [...expanded]})
   /** Opens the last file again; false if there is none, or if it no longer exists. */
   function reopen({file, everyone}) {
     if (!file && !everyone) return false
     workspace.resume = file && {...file, auto: true}
-    if (everyone && session.notebooks.some(n => n.id === everyone.source && n.version)) return showEveryone(everyone.source, everyone.uid), true
+    if (everyone && (!everyone.source || session.notebooks.some(n => n.id === everyone.source && n.version))) return showEveryone(everyone.source, everyone.uid), true
     const mine = session.notebooks.find(n => file?.key === 'prof/' + n.id)
     if (mine) return show('prof', mine.id), true
     for (const [uid, l] of Object.entries(session.learners)) {
@@ -1138,6 +1177,7 @@ export async function startTeacher(app, session, setup) {
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, sidebarResizer(sidebar), workspace.el))
   follow({session, blobs, hashes})
   const last = screen.last()
+  last?.spots?.forEach(([tab, place]) => spots.set(tab, place))
   last?.expanded.filter(accepted).forEach(uid => expanded.add(uid))
   if (setup) await applyTemplate(setup)
   else if (!(last && reopen(last)) && !openFirst(ordered())) {

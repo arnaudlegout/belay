@@ -95,6 +95,17 @@ with site() as (browser, url):
     expect(alice.locator(".top .me")).to_have_text("Alice", timeout=5_000); expect(context).to_contain_text("Copie de Alice,"); side(prof, "Notebooks")
     step("nom changé par le formateur, suivi chez l'apprenant")
 
+    # "See all", in the learners tab: the file each one has open, and not the same one for all
+    title = prof.locator(".nb-head h2"); side(alice, "Formateur"); alice.locator(".item", has_text="Cours").click(); side(prof, "Apprenants"); prof.get_by_role("button", name="Voir tous").click()
+    assert prof.locator(".everyone button").all_inner_texts() == ["Alice", "Bob"]; expect(tab("Alice")).to_have_attribute("aria-pressed", "true"); expect(title).to_have_text("Cours")
+    tab("Bob").click(); expect(title).to_have_text("Exercice 3"); expect(context).to_contain_text("Copie de Bob")
+    tab("Alice").click(); expect(title).to_have_text("Cours"); side(alice, "Mes notebooks"); alice.locator(".item", has_text="Exercice 3").click(); expect(title).to_have_text("Exercice 3", timeout=5_000); expect(context).to_contain_text("Copie de Alice")  # followed
+    cell(prof, 2).locator(".cm-content").click(); side(alice, "Formateur"); alice.locator(".item", has_text="Cours").click(); prof.wait_for_timeout(1500); expect(title).to_have_text("Exercice 3")  # the trainer is working in it: nothing moves
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/see-all.png")
+    tab("Alice").click(); expect(title).to_have_text("Cours"); prof.reload(); expect(title).to_have_text("Cours", timeout=15_000); expect(tab("Alice")).to_have_attribute("aria-pressed", "true"); tab("Bob").click(); expect(context).to_contain_text("Copie de Bob")
+    for p in people.values(): expect(p.locator(".connection")).to_have_text("Relié au formateur", timeout=60_000)
+    assert alice.locator(".nb-head h2").inner_text() == "Cours"; side(prof, "Notebooks"); step("« Voir tous » : le fichier ouvert par chacun")
+
     # Update on request
     side(alice, "Formateur"); alice.locator(".item", has_text="Cours").click()
     row("Exercice 3").locator(".item").click(); expect(prof.locator(".everyone")).to_have_count(0)

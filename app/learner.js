@@ -493,7 +493,7 @@ export async function startLearner(app, {id, secret, teacher}) {
 
   function tellWhere() {
     const [kind, nb] = (workspace.key ?? '').split('/')
-    toTeacher({t: 'where', nb: kind === 'own' ? nb : null, cell: focused})
+    toTeacher({t: 'where', nb: kind === 'own' ? nb : null, live: kind === 'live' ? nb : null, cell: focused})
   }
 
   const onFocus = cell => {

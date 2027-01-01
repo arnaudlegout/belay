@@ -24,7 +24,7 @@ export class TerminalView {
     this.stopButton = h('button', {className: 'icon-button', title: 'Stop the program (Ctrl+C)', ariaLabel: 'Stop the program', onclick: () => (this.controls.interrupt(), this.focus())}, icon('stop'))
     this.foldButton = iconButton('down', '', () => this.fold(!this.folded))
     this.el = h('section', {className: 'terminal', ariaLabel: 'Terminal'}, this.resizer(),
-      h('div', {className: 'terminal-head'}, h('h3', {}, 'Terminal'), this.status, h('span', {className: 'terminal-tools'},
+      h('div', {className: 'terminal-head'}, h('h3', {}, icon('terminal'), 'Terminal'), this.status, h('span', {className: 'terminal-tools'},
         this.controls && [this.stopButton,
           iconButton('clear', 'Clear the screen (Ctrl+L)', () => this.erase()),
           iconButton('restart', 'Restart the terminal', () => confirm('Restart the terminal? The running program or interpreter stops, and the screen is cleared. Your files do not change.') && (this.controls.restart(), this.focus()))],

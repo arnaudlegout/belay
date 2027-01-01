@@ -341,6 +341,7 @@ const ICONS = {
   play: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg>',
   down: svg('<path d="M6 9.500l6 6 6-6"/>', 16),
   clear: svg('<path d="M5 6.500h14M5 11.500h6M5 16.500h4M14 12.500l5 5M19 12.500l-5 5"/>', 16),
+  terminal: svg('<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><path d="M7 9.500l3 2.500-3 2.500M12.500 15h4"/>', 17),
   stop: svg('<rect x="6.500" y="6.500" width="11" height="11" rx="1.500"/>', 15),
   restart: svg('<path d="M19 12a7 7 0 1 1-2.200-5.100M19 4v4.500h-4.500"/>', 15)
 }

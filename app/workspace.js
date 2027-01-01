@@ -49,6 +49,7 @@ export class Workspace {
 
   /** Goes back to the same place, and stays there while the editors and images take their size, unless the user acts before. */
   goBack(place) {
+    this.settle?.()
     returnTo(this.view, place)
     const put = () => (this.scroller.scrollTop = place.scroll ?? 0), sizes = new ResizeObserver(put), acted = new AbortController()
     const settle = (this.settle = () => {

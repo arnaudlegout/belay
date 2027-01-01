@@ -1,4 +1,4 @@
-// "See everyone's": one tab per learner, above their notebook, shown and editable as usual.
+// "See everyone's" and "See all": one tab per learner, above their file, shown and editable as usual.
 import {h} from './dom.js'
 import {both, put, t} from './lang.js'
 
@@ -12,7 +12,7 @@ export class EveryoneBar {
   }
 
   /** @param uid learner on screen
-   *  @param people [{uid, name, online, hand, error, ready}]; ready: they have received this notebook */
+   *  @param people [{uid, name, online, hand, error, ready}]; ready: there is something to show for them */
   update(uid, people) {
     for (const [id, tab] of this.tabs) if (!people.some(p => p.uid === id)) tab.remove(), this.tabs.delete(id)
     people.forEach((p, k) => {

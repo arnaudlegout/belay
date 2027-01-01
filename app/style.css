@@ -1,6 +1,6 @@
 @font-face { font-family: Figtree; src: url(../vendor/figtree/figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap }
 :root {
-  --ink: #161a23; --muted: #5c6475; --line: #e5e8ef; --line-strong: #cdd3df; --paper: #fff; --wash: #f6f7fb; --hover: #eceff6;
+  --ink: #161a23; --muted: #5c6475; --line: #e5e8ef; --line-strong: #cdd3df; --paper: #fff; --wash: #f6f7fb; --hover: #eceff6; --ground: #e6eaf3;
   --accent: #3550e0; --accent-strong: #283fbd; --accent-soft: #ebeffe; --rope: #ff7a45; --teacher: #dfe5fd; --violet: #6b3fc0; --violet-soft: #f0eafc;
   --green: #22a745; --green-ink: #11663a; --green-soft: #ddf5e6; --amber: #a84c08; --amber-soft: #fff2de; --red: #be2a1c; --red-soft: #fdefed;
   --radius: 10px; --card: 14px; --shadow: 0 1px 2px #161a230d, 0 4px 16px #161a230a; --float: 0 2px 6px #161a2314, 0 16px 48px #161a2329;
@@ -77,7 +77,8 @@ body:has(.home) { background: var(--wash) }
 }
 
 /* --- frame of a course --- */
-.layout { height: 100dvh; display: grid; grid-template: auto auto 1fr / clamp(304px, var(--side, 310px), 60vw) 1fr; grid-template-areas: "top top" "notice notice" "side work" }
+/* As in VS Code: a tinted ground, and one white tile for each area (sidebar, file, terminal), with a thin edge and the same gap everywhere. */
+.layout { --gap: 8px; --edge: 1px solid var(--line-strong); height: 100dvh; display: grid; background: var(--ground); grid-template: auto auto 1fr / calc(clamp(304px, var(--side, 310px), 60vw) + var(--gap)) 1fr; grid-template-areas: "top top" "notice notice" "side work" }
 .top { grid-area: top; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px 20px; min-height: 56px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line) }
 /* The middle is centred in the page; if space is short, the title gets shortened. */
 .top-start, .top-middle, .top-end, .access { display: flex; align-items: center; gap: 8px 14px; min-width: 0 } .top-end { justify-content: flex-end } .top button { white-space: nowrap }
@@ -113,10 +114,12 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 .notice { margin: 0; padding: 9px 16px; background: var(--amber-soft); color: #773603; font-size: 14px }
 
 /* --- sidebar --- */
-.sidebar { grid-area: side; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--wash) }
+.sidebar { grid-area: side; display: flex; flex-direction: column; min-height: 0; margin: var(--gap) 0 var(--gap) var(--gap); overflow: hidden; border: var(--edge); border-radius: var(--radius); background: var(--wash) }
 /* Placed right after the edge, so as not to cover the scrollbar. */
-.resizer { grid-area: side; justify-self: end; z-index: 7; width: 9px; translate: 8px; cursor: col-resize; touch-action: none; user-select: none; outline: none }
-.resizer::before { content: ""; display: block; width: 3px; height: 100%; transition: background-color .12s } .resizer:hover::before, .resizer:active::before, .resizer:focus-visible::before { background: var(--accent) }
+.resizer { grid-area: side; justify-self: end; z-index: 7; width: var(--gap); translate: var(--gap); cursor: col-resize; touch-action: none; user-select: none; outline: none }
+/* The gaps are the handles that change the sizes, with a small grip in the middle. */
+:is(.resizer, .terminal-resizer) { display: grid; place-items: center } :is(.resizer, .terminal-resizer)::before { content: ""; width: 4px; height: 36px; border-radius: 2px; background: #b3bccd; transition: background-color .12s } .terminal-resizer::before { width: 36px; height: 4px }
+:is(.resizer, .terminal-resizer):is(:hover, :active, :focus-visible)::before { background: var(--accent) }
 /* Two tabs of the same size, on a single line. A call may widen its own if the bar is narrow; its minimum width is always enough. */
 .side-tabs { flex: none; display: grid; grid-template-columns: repeat(2, minmax(max-content, 1fr)); padding: 6px 8px 0; border-bottom: 1px solid var(--line-strong) }
 .side-tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 7px 8px 8px; line-height: 21px; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: none; font-size: 14px; font-weight: 600; color: var(--muted) }
@@ -196,10 +199,10 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .shortcuts dl { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; margin: 0; font-size: 14px } .shortcuts dt { font: 13px var(--mono); color: var(--accent-strong) } .shortcuts dd { margin: 0 }
 
 /* --- main area --- */
-.workspace { grid-area: work; overflow-y: auto; padding: 0 28px 40vh }
+.workspace { grid-area: work; min-width: 0; overflow-y: auto; margin: var(--gap); padding: 0 28px 40vh; border: var(--edge); border-radius: var(--radius); background: var(--paper) }
 .empty { max-width: 460px; margin: 18vh auto 0; text-align: center; color: var(--muted) }
 .empty h2 { color: var(--ink); font-size: 24px } .empty .primary { font-size: 15px; padding: 10px 18px }
-.nb-head { position: sticky; top: var(--bar, 0px); z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; padding: 14px 0 12px; background: var(--paper); border-bottom: 1px solid var(--line); margin-bottom: 18px }
+.nb-head { position: sticky; top: var(--bar, 0px); z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; margin: 0 -28px 18px; padding: 14px 28px 12px; background: var(--paper); border-bottom: 1px solid var(--line) }
 .nb-head h2 { font-size: 20px; font-weight: 650; margin: 0 } .context { margin: 0; font-size: 13.500px; color: var(--muted) }
 .nb-title { flex: 1 1 260px; min-width: 0 } .nb-title .row { gap: 6px }
 .kernel { font-size: 13px; color: var(--muted) }
@@ -268,17 +271,20 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .file-view { max-width: 1200px; margin: 0 auto } .file-view .cell { display: block }
 /* The minimum height is that of the text, not of the frame: a click anywhere in an empty file puts the cursor there. */
 .file-view .cm-content, .file-view .cm-gutter { min-height: 34vh }
-/* Python file: the editor takes the space, scrolls inside its frame, and the terminal stays at the bottom of the window. */
-.workspace:has(> .program) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 } .workspace:has(> .program) .nb-head { position: static; margin-bottom: 12px }
-.program { flex: 1; min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; padding: 0 0 12px }
-.script :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } .script .cm-scroller { overflow: auto } .script.file-view :is(.cm-content, .cm-gutter) { min-height: 100% }
+/* Python file: two tiles. That of the file, like any other, where the editor takes the space and scrolls inside its frame, then that of the terminal, at the bottom of the window.
+   The first one is made of several elements, which share its edge. */
+.workspace:has(> .program) { display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: none }
+.workspace:has(> .program) > :is(.everyone, .nb-head) { position: static; flex: none; margin: 0; border-inline: var(--edge) } .workspace:has(> .program) > :first-child { border-top: var(--edge); border-radius: var(--radius) var(--radius) 0 0 }
+.program { flex: 1; min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 18px 28px 14px; border: var(--edge); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper) }
+.script :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } .script > .cell { max-width: 1200px; margin: 0 auto } .script .cm-scroller { overflow: auto } .script.file-view :is(.cm-content, .cm-gutter) { min-height: 100% }
 .run-file { display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0 } .run-file:not(:disabled) { color: var(--accent) }
-.terminal { position: relative; flex: none; display: flex; flex-direction: column; height: var(--terminal, 256px); max-height: 70%; margin: 0 -28px; border-top: 1px solid var(--line-strong); background: var(--paper) }
+.terminal { position: relative; flex: none; display: flex; flex-direction: column; height: var(--terminal, 256px); max-height: 70%; margin-top: var(--gap); border: var(--edge); border-radius: var(--radius); background: var(--paper) }
 .terminal[data-folded=true] { height: auto } .terminal[data-folded=true] .terminal-screen { display: none } .terminal[data-folded=true] .terminal-head .icon-button:last-child .icon { transform: rotate(180deg) }
-.terminal-resizer { position: absolute; z-index: 3; top: -4px; left: 0; right: 0; height: 8px; cursor: row-resize; touch-action: none } .terminal-resizer:is(:hover, :active, :focus-visible) { background: var(--accent); opacity: .5; outline: none } .terminal[data-folded=true] .terminal-resizer { display: none }
-.terminal-head { display: flex; align-items: center; gap: 14px; height: 36px; flex: none; padding: 0 20px 0 28px } .terminal-head h3 { margin: 0; font-size: 13px; font-weight: 650 } .terminal-head .kernel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.terminal-resizer { position: absolute; z-index: 3; top: calc(-1px - var(--gap)); left: 0; right: 0; height: var(--gap); cursor: row-resize; touch-action: none; outline: none } .terminal[data-folded=true] .terminal-resizer { display: none }
+.terminal-head { display: flex; align-items: center; gap: 14px; height: 40px; flex: none; padding: 0 20px 0 28px; border-radius: 9px 9px 0 0; background: var(--wash) } .terminal[data-folded=true] .terminal-head { border-radius: 9px }
+.terminal-head h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 650 } .terminal-head h3 .icon { display: grid; color: var(--accent) } .terminal-head .kernel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .terminal-tools { display: flex; gap: 2px } .terminal-tools .icon-button:disabled { opacity: .4; background: none; border-color: transparent }
-.terminal-screen { flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 10px; cursor: text; font: 13.500px/1.5 var(--mono) }
+.terminal-screen { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 28px 10px; cursor: text; font: 13.500px/1.5 var(--mono) }
 .terminal .ps { color: var(--accent-strong); font-weight: 600; white-space: pre } .typed { white-space: pre-wrap; overflow-wrap: anywhere }
 .terminal-out pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere } .terminal-out .image-output { max-width: min(100%, 620px); margin: 6px 0; background: #fff }
 .terminal-line { display: flex; align-items: baseline } .terminal-line .ps { flex: none } .terminal-line[data-state=asked] .ps { color: inherit; font-weight: 400 } .terminal-input { flex: 1; min-width: 0 }
@@ -303,7 +309,7 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 @media (max-width: 760px) {
   .layout { grid-template: auto auto auto 1fr / 1fr; grid-template-areas: "top" "notice" "side" "work" }
   .resizer { display: none }
-  .sidebar { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line) }
-  .workspace { padding: 0 14px 40vh } .terminal { margin: 0 -14px } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
+  .sidebar { max-height: 34vh; margin: var(--gap) var(--gap) 0 }
+  .workspace { padding: 0 14px 40vh } .nb-head { margin-inline: -14px; padding-inline: 14px } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
