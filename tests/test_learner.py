@@ -18,7 +18,7 @@ def fetch(p, label, choose=lambda: None):
     print("  ", dl.value.suggested_filename, sorted(z.namelist())); return dl.value.suggested_filename, z
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); prof.goto(url)
-    prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer une formation Elara").click()
+    prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer une formation préconfigurée").click()
     choose_dir(prof, root); choose_text(prof, "eval.txt", b"Q :")
     prof.get_by_role("button", name="Importer le répertoire d’exercices…").click(); expect(prof.locator(".chosen").first).to_contain_text("MesExercices")
     prof.get_by_role("button", name="Importer le fichier d’évaluation…").click(); expect(prof.locator(".chosen").last).to_have_text("eval.txt")

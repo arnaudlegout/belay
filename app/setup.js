@@ -1,4 +1,4 @@
-// Préparation d'une formation Elara, avant sa création : exercices, exemples du cours et fichier d'évaluation, tous facultatifs.
+// Préparation d'une formation préconfigurée, avant sa création : exercices, exemples du cours et fichier d'évaluation, tous facultatifs.
 import {h} from './dom.js'
 import {pickFile, pickFiles} from './ui.js'
 import {FOLDERS} from './template.js'
@@ -34,7 +34,7 @@ async function pickExamples() {
   return problem ? null : file
 }
 
-/** Page affichée après « Créer une formation Elara ». onCreate reçoit {files, examples, evaluation}. */
+/** Page affichée après « Créer une formation préconfigurée ». onCreate reçoit {files, examples, evaluation}. */
 export function setupPage(title, {onCreate, onCancel}) {
   let files = [], examples = null, evaluation = null
 

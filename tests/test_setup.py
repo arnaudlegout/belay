@@ -15,11 +15,12 @@ def join(browser, prof, name):
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); prof.goto(url)
     prof.get_by_label("Nom de la formation").fill("Data 2027")
-    if SHOTS: prof.screenshot(path=f"{SHOTS}/home.png")
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/home.png", full_page=True)
+    assert prof.locator(".author a").evaluate_all("l => l.map(a => a.href)") == ["https://arnaudlegout.fr/" + p for p in ("", "formation/", "consulting/")]
     # Étape 2 : rien ne s'ouvre tout seul, et annuler ne crée rien
-    prof.get_by_role("button", name="Créer une formation Elara").click(); create = prof.get_by_role("button", name="Créer la formation"); create.wait_for()
+    prof.get_by_role("button", name="Créer une formation préconfigurée").click(); create = prof.get_by_role("button", name="Créer la formation"); create.wait_for()
     assert not prof.evaluate("window.picks"); prof.get_by_role("button", name="Annuler").click(); prof.get_by_label("Nom de la formation").wait_for(); assert prof.locator(".sessions li").count() == 0
-    prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer une formation Elara").click()
+    prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer une formation préconfigurée").click()
     exos, evalu = prof.get_by_role("button", name="Importer le répertoire d’exercices…"), prof.get_by_role("button", name="Importer le fichier d’évaluation…")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/step2-empty.png")
     exos.click(); expect(prof.locator(".chosen").first).to_contain_text("Rien de choisi")  # sélecteur annulé
@@ -54,6 +55,7 @@ with site() as (browser, url):
     cell(prof, 0).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("  # vu par tous")
     for p in (alice, bob): expect(cell(p, 0)).to_contain_text("# vu par tous", timeout=8_000)
     if SHOTS: alice.screenshot(path=f"{SHOTS}/setup_alice.png")
+    if SHOTS: prof.set_viewport_size({"width": 1360, "height": 1500}); prof.screenshot(path=f"{SHOTS}/sidebar.png"); prof.set_viewport_size({"width": 1360, "height": 850})
     step("deux apprenants, exercice et données OK")
     alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Le plus réussi"); ed = alice.locator(".text-file .cm-content"); ed.click(); alice.keyboard.press("Control+End"); alice.keyboard.type("Très bien, été 😀")
     alice.wait_for_timeout(500); expect(badge).to_have_text("1 sur 2"); alice.reload(); alice.get_by_role("button", name="Évaluer la formation").click()
@@ -95,7 +97,7 @@ with site() as (browser, url):
     prof.reload(); expect(prof.locator(".badge")).to_have_text("0 sur 0"); assert prof.locator(".folder-name").count() == 0; step("formation vide et ancienne formation OK")
     # Sans les sélecteurs de Chrome (Firefox)
     fox = new_page(browser, "firefox", problems); fox.add_init_script("delete window.showDirectoryPicker; delete window.showOpenFilePicker"); fox.goto(url)
-    fox.get_by_label("Nom de la formation").fill("Data 2027"); fox.get_by_role("button", name="Créer une formation Elara").click()
+    fox.get_by_label("Nom de la formation").fill("Data 2027"); fox.get_by_role("button", name="Créer une formation préconfigurée").click()
     with fox.expect_file_chooser() as fc: fox.get_by_role("button", name="Importer le répertoire d’exercices…").click()
     fc.value.set_files(root); expect(fox.locator(".chosen").first).to_contain_text("MesExercices : 3 notebooks")
     with fox.expect_file_chooser() as fc: fox.get_by_role("button", name="Importer les exemples du cours…").click()

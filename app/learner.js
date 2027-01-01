@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest, textOf, toIpynb} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {askName as askTitle, choose, drawCreated, iconButton, lock, logo, sidebarToggle} from './ui.js'
+import {askName as askTitle, choose, drawCreated, icon, iconButton, lock, logo, sidebarToggle} from './ui.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 
@@ -348,7 +348,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     const closed = collapsed.has(name)
     return h('div', {className: 'folder'},
       h('button', {className: 'item folder-name', ariaExpanded: String(!closed), onclick: () => (closed ? collapsed.delete(name) : collapsed.add(name), draw())},
-        h('span', {className: 'caret'}), h('span', {className: 'label', title: name}, name)),
+        h('span', {className: 'caret'}), icon('folder'), h('span', {className: 'label', title: name}, name)),
       !closed && h('div', {className: 'folder-body'}, list))
   }
 

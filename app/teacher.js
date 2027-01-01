@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, logo, sidebarToggle, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
+import {drawCreated, logo, sidebarToggle, icon, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -801,7 +801,7 @@ export async function startTeacher(app, session, setup) {
     return h('div', {className: 'folder'},
     h('div', {className: 'own'},
       renamable(f.id, h('button', {className: 'item folder-name', 'data-focus': f.id, ariaExpanded: String(!f.collapsed), onclick: clickOrRename(f.id, fold, fold)},
-        h('span', {className: 'caret'}), h('span', {className: 'label', title: f.name}, f.name), h('small', {}, inFolder(f.id).length + filesIn(f.id).length))),
+        h('span', {className: 'caret'}), icon('folder'), h('span', {className: 'label', title: f.name}, f.name), h('small', {}, inFolder(f.id).length + filesIn(f.id).length))),
       more(f.name, e => folderMenu(e, f), f.id)),
     !f.collapsed && h('div', {className: 'folder-body'}, drawActions(f.id), inFolder(f.id).map(drawNotebook), drawFiles(f.id)))
   }
@@ -867,7 +867,7 @@ export async function startTeacher(app, session, setup) {
         drawCreated(tree, blobs)),
       drawEvaluation(),
       h('section', {},
-        h('div', {className: 'section-head'}, h('h3', {}, `Apprenants (${present().length} en ligne)`),
+        h('div', {className: 'section-head'}, h('h3', {}, 'Apprenants ', h('small', {}, `(${present().length} en ligne)`)),
           firstGiven && learners.length > 0 && h('button', {
             title: 'Un onglet par apprenant, avec son notebook',
             onclick: () => showEveryone((shown?.version && !shown.evaluation ? shown : firstGiven).id)

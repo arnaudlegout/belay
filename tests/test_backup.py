@@ -21,7 +21,7 @@ with site() as (browser, url):
     if SHOTS: prof.screenshot(path=f"{SHOTS}/backup-home.png")
     prof.get_by_label("Nom de la formation").fill("Data 2027")
     choose_dir(prof, root); choose_text(prof, "evaluation.txt", "Votre avis :\n".encode())
-    prof.get_by_role("button", name="Créer une formation Elara").click()
+    prof.get_by_role("button", name="Créer une formation préconfigurée").click()
     prof.get_by_role("button", name="Importer le répertoire d’exercices…").click(); expect(prof.locator(".chosen").first).to_contain_text("Mes exos")
     prof.get_by_role("button", name="Importer le fichier d’évaluation…").click(); expect(prof.locator(".chosen").last).to_have_text("evaluation.txt")
     prof.get_by_role("button", name="Créer la formation").click(); prof.get_by_role("button", name="Envoyer").click(timeout=15_000)

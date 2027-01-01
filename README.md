@@ -2,6 +2,8 @@
 
 Des notebooks Python pour la formation à distance. Le code s'exécute dans le navigateur de chaque apprenant, relié directement à celui du formateur. Rien à installer, aucun serveur applicatif.
 
+Belay est créé par [Arnaud Legout](https://arnaudlegout.fr/). Découvrez ses [formations Python et data science](https://arnaudlegout.fr/formation/) et son activité de [conseil en data science](https://arnaudlegout.fr/consulting/).
+
 ## Lancer en local
 
     python serve.py
@@ -18,7 +20,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 
 - **Python** : Pyodide et IPython dans un Web Worker, un par notebook (`app/kernel-worker.js`, `app/kernel.js`).
 - **Notebooks** : un document Yjs par notebook, enregistré dans IndexedDB, importé et exporté en `.ipynb` (`app/notebook.js`). Les toutes dernières frappes sont aussi notées quand la page se ferme, pour ne rien perdre (`app/store.js`).
-- **Modèle de formation** : « Créer une formation Elara » prépare `EspaceProf` (`notebook_prof.ipynb`, montré en direct aux apprenants, en lecture seule), `EspaceFormation` et `Exos` (contenu dans `app/template.js`). Une page intermédiaire (`app/setup.js`) propose d'importer le répertoire d'exercices, un fichier d'exemples du cours (distribué dans `EspaceFormation`) et le fichier d'évaluation, tous facultatifs.
+- **Modèle de formation** : « Créer une formation préconfigurée » prépare `EspaceProf` (`notebook_prof.ipynb`, montré en direct aux apprenants, en lecture seule), `EspaceFormation` et `Exos` (contenu dans `app/template.js`). Une page intermédiaire (`app/setup.js`) propose d'importer le répertoire d'exercices, un fichier d'exemples du cours (distribué dans `EspaceFormation`) et le fichier d'évaluation, tous facultatifs.
 - **Voir chez tous** : un onglet par apprenant, avec son notebook que le formateur peut modifier et exécuter (`app/everyone.js`). Un onglet signale une demande d'aide ou une erreur.
 - **Deux façons de partager** : « Montrer en direct » fait suivre le notebook du formateur en lecture seule, et chaque apprenant en garde une copie synchronisée, consultable sans le formateur. « Distribuer » donne à chacun son exemplaire, que lui et le formateur peuvent modifier. Arrêter le direct laisse les copies en place ; « Retirer chez les apprenants » les efface.
 - **Évaluation** : un fichier texte importé par le formateur, à la création ou depuis la barre de gauche. Il est distribué comme un notebook, mais chaque apprenant l'ouvre par le bouton « Évaluer la formation ». Les réponses arrivent chez le formateur au fil de la frappe et y restent, même si l'apprenant s'en va. « Voir les évaluations » indique combien sont remplies et les réunit dans un zip (`<apprenant>_évaluation.txt`). Seule limite, faute de serveur : ce qui est écrit pendant que le formateur n'est pas connecté n'arrive que si l'apprenant rouvre la page en sa présence.

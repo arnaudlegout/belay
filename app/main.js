@@ -93,9 +93,14 @@ function useChrome() {
     sessions().length > 0 && h('p', {className: 'hint'}, `Les formations déjà créées ici restent dans ${browserName}. Vos apprenants, eux, peuvent garder leur navigateur.`))
 }
 
+const to = (name, href) => h('a', {href, target: '_blank', rel: 'noopener'}, name)
+
+/** L'auteur et ses activités, en une ligne discrète. */
+const author = () => h('p', {className: 'author'}, 'Belay est créé par ', to('Arnaud Legout', 'https://arnaudlegout.fr/'), '. Découvrez ses ',
+  to('formations Python et data science', 'https://arnaudlegout.fr/formation/'), ' et son activité de ', to('conseil en data science', 'https://arnaudlegout.fr/consulting/'), '.')
+
 /** Les projets libres sur lesquels Belay est construit. */
 function credits() {
-  const to = (name, href) => h('a', {href, target: '_blank', rel: 'noopener'}, name)
   return h('footer', {className: 'credits'}, 'Belay repose sur ', to('Pyodide', 'https://pyodide.org'), ', qui fait tourner Python dans le navigateur, ainsi que sur ',
     to('Yjs', 'https://yjs.dev'), ' (collaboration en temps réel), ', to('Trystero', 'https://github.com/dmotz/trystero'), ' (liaison entre navigateurs), ',
     to('CodeMirror', 'https://codemirror.net'), ' (éditeur de code), ', to('basedpyright', 'https://docs.basedpyright.com'), ' (complétion), ', to('Ruff', 'https://docs.astral.sh/ruff'), ' (mise en forme du code), ', to('marked', 'https://marked.js.org'), ', ', to('DOMPurify', 'https://github.com/cure53/DOMPurify'),
@@ -228,11 +233,11 @@ function home() {
       h('form', {onsubmit: create(true)},
         h('div', {className: 'row'}, h('label', {htmlFor: 'title'}, 'Nom de la formation'), title),
         h('div', {className: 'kinds'},
-          h('div', {className: 'kind'}, h('button', {className: 'primary'}, 'Créer une formation Elara'),
+          h('div', {className: 'kind'}, h('button', {className: 'primary'}, 'Créer une formation préconfigurée'),
             h('p', {}, `Les répertoires ${FOLDERS.teacher}, ${FOLDERS.course} et ${FOLDERS.exercises} sont déjà prêts. L’étape suivante vous propose d’importer vos exercices, les exemples du cours et votre fichier d’évaluation.`)),
           h('div', {className: 'kind'}, h('button', {type: 'button', onclick: create(false)}, 'Créer une formation vide'),
             h('p', {}, 'La session démarre sans aucun répertoire ni notebook. Vous ajoutez tout vous-même.'))))), mine, supported && autosave),
-    h('p', {className: 'note'}, 'Vous êtes apprenant ? Ouvrez le lien envoyé par votre formateur.'), credits()))
+    h('p', {className: 'note'}, 'Vous êtes apprenant ? Ouvrez le lien envoyé par votre formateur.'), author(), credits()))
 }
 
 async function openTeacher(id, setup) {
