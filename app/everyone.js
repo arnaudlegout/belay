@@ -17,10 +17,11 @@ export class EveryoneBar {
     people.forEach((p, k) => {
       let tab = this.tabs.get(p.uid)
       if (!tab) {
-        tab = h('button', {onclick: () => this.onLearner(p.uid)}, h('i', {className: 'dot'}), h('span', {className: 'label'}, p.name), h('i', {className: 'alert-dot'}))
+        tab = h('button', {onclick: () => this.onLearner(p.uid)}, h('i', {className: 'dot'}), h('span', {className: 'label'}), h('i', {className: 'alert-dot'}))
         this.tabs.set(p.uid, tab)
       }
       if (this.el.children[k] !== tab) this.el.insertBefore(tab, this.el.children[k] ?? null)
+      tab.querySelector('.label').textContent = p.name
       tab.ariaPressed = String(p.uid === uid)
       tab.disabled = !p.ready
       Object.assign(tab.dataset, {online: p.online, hand: Boolean(p.hand), error: Boolean(p.error)})

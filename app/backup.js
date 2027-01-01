@@ -37,7 +37,8 @@ async function withStore(name, stores, mode, action) {
 }
 const setting = (mode, action) => withStore('belay-backup', [['settings']], mode, action)
 const DOC = [['updates', {autoIncrement: true}], ['custom']] // format de y-indexeddb
-const docNames = async sid => (await indexedDB.databases()).map(d => d.name)
+/** Noms des documents d'une formation gardés par ce navigateur, côté formateur. */
+export const docNames = async sid => (await indexedDB.databases()).map(d => d.name)
   .filter(name => PARTS.some(part => name.startsWith(`belay/${sid}/${part}`))).map(name => name.slice(`belay/${sid}/`.length))
 
 /** Efface ce qu'un navigateur garde d'une formation, côté formateur. */

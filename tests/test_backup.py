@@ -64,13 +64,13 @@ with site() as (browser, url):
     versions = prof.locator(".versions span"); assert versions.first.inner_text() == "Navigateur : absente"; saved = versions.last.inner_text().removeprefix("Sauvegarde : "); assert "2" in saved
     if SHOTS: prof.screenshot(path=f"{SHOTS}/backup-restore.png")
     prof.locator(".sessions a").click(); prof.locator("[data-invite]").wait_for(timeout=15_000); assert prof.url == page_url
-    assert prof.locator(".folder-name .label").all_inner_texts() == ["EspaceProf", "EspaceFormation", "Exos"]; expect(prof.locator(".badge")).to_have_text("1 sur 1")
+    assert prof.locator(".folder-name .label").all_inner_texts() == ["EspaceProf", "EspaceFormation", "Exos"]; expect(prof.locator(".evaluation .count-text")).to_have_text("1 sur 1")
     prof.locator(".own .item", has_text="notebook_prof").click(); expect(cell(prof, 0).locator(".outputs")).to_contain_text("sortie gardée")
     prof.locator(".own .item", has_text="Exo 1").click(); run(prof, 0); done(prof, 0); assert "(1, 2)" in cell(prof, 0).locator(".outputs").inner_text()
     step("navigateur vidé, formation reprise : répertoires, sorties, données")
     expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=60_000)
     prof.locator(".own .item", has_text="notebook_prof").click(); type_at_end(prof, 1, "  # après la reprise")
-    mine = alice.locator(".item", has_text="notebook_prof"); mine.click(); expect(cell(alice, 1)).to_contain_text("# après la reprise", timeout=10_000); assert mine.count() == 1
+    mine = alice.locator(".item", has_text="notebook_prof"); side(alice, "Formateur"); mine.click(); expect(cell(alice, 1)).to_contain_text("# après la reprise", timeout=10_000); assert mine.count() == 1
     with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
     assert "Très bien !" in pathlib.Path(dl.value.path()).read_bytes().decode("utf-8", "ignore")
     step("Alice reconnue, son travail et sa copie de notebook_prof suivent toujours")

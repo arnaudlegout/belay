@@ -10,9 +10,10 @@ export const relaysDown = () => !Object.values(getRelaySockets()).some(s => s.re
 
 /**
  * @param accept(userId)       vrai si l'on dialogue avec cet utilisateur (identité vérifiée par Trystero)
+ * @param allowed(userId)      vrai si l'on peut lui envoyer quoi que ce soit ; vérifié ici, à chaque envoi, quel que soit l'appelant
  * @param onControl(msg, userId)
  */
-export function openLink({session, secret, identity, passive, relays, turn, accept, onControl, onFile, onJoin, onLeave, onError}) {
+export function openLink({session, secret, identity, passive, relays, turn, accept, allowed, onControl, onFile, onJoin, onLeave, onError}) {
   const room = joinRoom({
     appId: APP_ID,
     password: secret,
@@ -27,8 +28,13 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   const shared = new Map() // clé -> document partagé
 
   const warn = e => console.warn('belay link', e)
-  const sendControl = (msg, target) => control.send(msg, {target}).catch(warn)
-  const sendSync = (key, kind, bytes, target) => sync.send(bytes, {target, metadata: {key, kind}}).catch(warn)
+  /** Seul passage vers le réseau : ceux qui n'ont pas été acceptés sont écartés. */
+  async function send(action, data, target, options) {
+    const to = [target].flat().filter(allowed)
+    if (to.length) await action.send(data, {...options, target: to}).catch(warn)
+  }
+  const sendControl = (msg, target) => send(control, msg, target)
+  const sendSync = (key, kind, bytes, target) => send(sync, bytes, target, {metadata: {key, kind}})
 
   room.onUserJoin(({userId}) => accept(userId) && onJoin(userId), {replay: true})
   room.onUserLeave(({userId}) => accept(userId) && onLeave(userId))
@@ -51,7 +57,9 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   return {
     room,
     sendControl,
-    sendFile: (bytes, hash, target) => file.send(bytes, {target, metadata: {hash}}).catch(warn),
+    sendFile: (bytes, hash, target) => send(file, bytes, target, {metadata: {hash}}),
+    /** Seule réponse possible à quelqu'un qui n'est pas accepté : un refus, sans rien d'autre. */
+    refuse: target => control.send({t: 'refused'}, {target}).catch(warn),
     /** peers() : destinataires ; canWrite(userId) : ses modifications sont-elles acceptées ? */
     share(key, doc, {peers, canWrite}) {
       const awareness = new Awareness(doc)

@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright, expect
 
 @contextlib.contextmanager
 def site():
+    http.server.ThreadingHTTPServer.request_queue_size = 128  # 5 par défaut : Windows refuse alors des fichiers quand la machine est chargée
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     with sync_playwright() as p:
@@ -56,7 +57,7 @@ def create_session(page, url, title="Formation test"):
 
 def open_file(page, name, content):
     with page.expect_file_chooser() as fc:
-        page.get_by_role("button", name="Ajouter").click(); page.get_by_role("menuitem", name="Importer des fichiers…").click()
+        page.get_by_role("button", name="Ajouter", exact=True).click(); page.get_by_role("menuitem", name="Importer des fichiers…").click()
     fc.value.set_files({"name": name, "mimeType": "application/json", "buffer": content})
     page.locator(".nb-head h2", has_text=name.removesuffix(".ipynb")).wait_for()
 
@@ -64,6 +65,10 @@ def act(page, title, action):
     """Menu ⋯ d'un notebook ou d'un répertoire."""
     page.get_by_role("button", name=f"Actions : {title}", exact=True).click()
     page.get_by_role("menuitem", name=action, exact=True).click()
+
+def side(page, name):
+    """Onglet de la barre de gauche : Notebooks, Apprenants, Mes notebooks, Formateur."""
+    page.get_by_role("tab", name=__import__("re").compile(f"^{name}")).click()
 
 def cell(page, i): return page.locator(".cells .cell").nth(i)
 def run(page, i): cell(page, i).locator(".run").click()

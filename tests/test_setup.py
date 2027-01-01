@@ -41,7 +41,7 @@ with site() as (browser, url):
     prof.get_by_role("button", name="Tout exécuter").click(); done(prof, 1, 60_000); print(cell(prof, 1).locator(".outputs").inner_text())
     assert prof.locator(".nb-head h2").inner_text() == "notebook_prof"
     if SHOTS: prof.screenshot(path=f"{SHOTS}/setup.png")
-    alice, bob = join(browser, prof, "Alice"), join(browser, prof, "Bob/x"); badge = prof.locator(".badge"); expect(badge).to_have_text("0 sur 2")
+    alice, bob = join(browser, prof, "Alice"), join(browser, prof, "Bob/x"); badge = prof.locator(".evaluation .count-text"); expect(badge).to_have_text("0 sur 2")
     assert alice.locator(".nb-head h2").inner_text() != "Questions Elara.txt" and alice.locator(".sidebar", has_text="Questions Elara").count() == 0
     assert alice.locator(".folder-name .label").all_inner_texts() == ["EspaceFormation", "Exos", "Exos/avancé"]
     assert prof.locator(".own .item", has_text="Exemples").locator("small").inner_text() == "distribué, une copie chacun"
@@ -50,12 +50,12 @@ with site() as (browser, url):
     alice.locator(".item", has_text="Exo 1").wait_for(); assert alice.locator(".item", has_text="corrigé").count() == 0
     alice.locator(".item", has_text="Exo 1").click(); run(alice, 0); done(alice, 0, 60_000); assert "(1, 2)" in cell(alice, 0).locator(".outputs").inner_text()
     for p in (alice, bob):  # notebook_prof suivi en direct, en lecture seule, avec les versions affichées
-        p.locator(".item", has_text="notebook_prof").click(); expect(cell(p, 1).locator(".outputs")).to_contain_text("scikit-learn", timeout=10_000)
+        side(p, "Formateur"); p.locator(".item", has_text="notebook_prof").click(); expect(cell(p, 1).locator(".outputs")).to_contain_text("scikit-learn", timeout=10_000)
         assert cell(p, 0).locator(".cm-content").get_attribute("contenteditable") == "false"; assert p.locator(".item", has_text="mon_notebook").count() == 1
     cell(prof, 0).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type("  # vu par tous")
     for p in (alice, bob): expect(cell(p, 0)).to_contain_text("# vu par tous", timeout=8_000)
     if SHOTS: alice.screenshot(path=f"{SHOTS}/setup_alice.png")
-    if SHOTS: prof.set_viewport_size({"width": 1360, "height": 1500}); prof.screenshot(path=f"{SHOTS}/sidebar.png"); prof.set_viewport_size({"width": 1360, "height": 850})
+    if SHOTS: prof.get_by_role("button", name="Actions : évaluation").click(); prof.screenshot(path=f"{SHOTS}/evaluation-menu.png"); prof.keyboard.press("Escape")
     step("deux apprenants, exercice et données OK")
     alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Le plus réussi"); ed = alice.locator(".text-file .cm-content"); ed.click(); alice.keyboard.press("Control+End"); alice.keyboard.type("Très bien, été 😀")
     alice.wait_for_timeout(500); expect(badge).to_have_text("1 sur 2"); alice.reload(); alice.get_by_role("button", name="Évaluer la formation").click()
@@ -73,10 +73,10 @@ with site() as (browser, url):
     with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
     z = zipfile.ZipFile(dl.value.path()); assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Vite" in z.read("Bob-x_évaluation.txt").decode()
     # Remplacer, puis supprimer le fichier : le travail d'Alice reste dans ses archives
-    choose_text(prof, "v2.txt", b"Nouvelle question :"); act(prof, "Questions Elara.txt", "Remplacer le fichier…"); expect(badge).to_have_text("0 sur 2")
+    choose_text(prof, "v2.txt", b"Nouvelle question :"); act(prof, "évaluation", "Remplacer le fichier…"); expect(badge).to_have_text("0 sur 2")
     alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); old = alice.locator(".item", has_text="Questions Elara.txt (retiré)"); old.click(timeout=45_000)
     expect(alice.locator(".text-file")).to_contain_text("Très bien, été 😀"); alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Nouvelle question")
-    act(prof, "v2.txt", "Supprimer…"); expect(alice.get_by_role("button", name="Évaluer la formation")).to_be_hidden(timeout=8_000); expect(prof.get_by_role("button", name="Voir les évaluations")).to_be_hidden()
+    act(prof, "évaluation", "Supprimer…"); expect(alice.get_by_role("button", name="Évaluer la formation")).to_be_hidden(timeout=8_000); expect(prof.get_by_role("button", name="Voir les évaluations")).to_be_hidden()
     step("évaluation remplacée puis supprimée, réponses gardées dans les archives")
     # Même nom : on ouvre l'existante
     prof.goto(url); prof.get_by_label("Nom de la formation").fill("  data  2027 "); prof.get_by_role("button", name="Créer une formation vide").click()
@@ -89,12 +89,12 @@ with site() as (browser, url):
     prof.get_by_label("Nom de la formation").fill("Data 2027"); prof.get_by_role("button", name="Créer une formation vide").click(); prof.locator("[data-invite]").wait_for(); assert prof.url != page_url
     # Formation vide : importer l'évaluation depuis la barre de gauche
     if SHOTS: prof.screenshot(path=f"{SHOTS}/empty.png")
-    choose_text(prof, "avis.txt", "Été".encode()); prof.get_by_role("button", name="Importer un fichier d’évaluation…").click(); expect(prof.locator(".badge")).to_have_text("0 sur 0")
-    prof.locator(".item", has_text="avis.txt").click(); expect(prof.locator(".text-file")).to_contain_text("Été")
+    choose_text(prof, "avis.txt", "Été".encode()); prof.get_by_role("button", name="Ajouter une évaluation…").click(); expect(prof.locator(".evaluation .count-text")).to_have_text("0 sur 0")
+    act(prof, "évaluation", "Ouvrir le fichier"); expect(prof.locator(".text-file")).to_contain_text("Été")
     # Ancienne formation : evaluation.txt rangé dans EspaceEvaluation
     prof.evaluate("""() => { const k = Object.keys(localStorage).find(k => k.startsWith('belay:prof:')), s = JSON.parse(localStorage[k]), n = s.notebooks[0]
         delete n.evaluation; n.title = 'evaluation.txt'; n.folder = 'vieux'; s.folders = [{id: 'vieux', name: 'EspaceEvaluation', path: null, collapsed: false}]; localStorage[k] = JSON.stringify(s) }""")
-    prof.reload(); expect(prof.locator(".badge")).to_have_text("0 sur 0"); assert prof.locator(".folder-name").count() == 0; step("formation vide et ancienne formation OK")
+    prof.reload(); expect(prof.locator(".evaluation .count-text")).to_have_text("0 sur 0"); assert prof.locator(".folder-name").count() == 0; step("formation vide et ancienne formation OK")
     # Sans les sélecteurs de Chrome (Firefox)
     fox = new_page(browser, "firefox", problems); fox.add_init_script("delete window.showDirectoryPicker; delete window.showOpenFilePicker"); fox.goto(url)
     fox.get_by_label("Nom de la formation").fill("Data 2027"); fox.get_by_role("button", name="Créer une formation préconfigurée").click()
@@ -104,5 +104,5 @@ with site() as (browser, url):
     fc.value.set_files({"name": "exemples.csv", "mimeType": "text/csv", "buffer": b"a,b"}); expect(fox.locator(".chosen").nth(1)).to_have_text("exemples.csv")
     with fox.expect_file_chooser() as fc: fox.get_by_role("button", name="Importer le fichier d’évaluation…").click()
     fc.value.set_files({"name": "e.txt", "mimeType": "text/plain", "buffer": b"Q"}); expect(fox.locator(".chosen").last).to_have_text("e.txt")
-    fox.get_by_role("button", name="Créer la formation").click(); fox.get_by_role("button", name="Envoyer").click(timeout=15_000); expect(fox.locator(".item", has_text="e.txt")).to_have_count(1)
+    fox.get_by_role("button", name="Créer la formation").click(); fox.get_by_role("button", name="Envoyer").click(timeout=15_000); fox.get_by_role("button", name="Voir les évaluations").wait_for(); assert not fox.get_by_role("button", name="Ajouter une évaluation…").is_visible()
     step("même nom rouvert, suppression complète, recréation OK"); print("erreurs JS :", problems); raise SystemExit(bool(problems))

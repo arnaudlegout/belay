@@ -1,14 +1,14 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, logo, sidebarToggle, sidebarResizer, icon, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
+import {drawCreated, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, askName, choose, pickFiles, editInPlace, iconButton, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
 import {FOLDERS, notebookTemplate} from './template.js'
 import {pickEvaluation} from './setup.js'
 import {fileSafe, unique, zip} from './zip.js'
-import {backupBox, backupNotice, follow, touch} from './backup.js'
+import {backupBox, backupNotice, docNames, follow, touch} from './backup.js'
 import {EveryoneBar} from './everyone.js'
 import {cellsOf, isText, makeCell, loadIpynb, replaceIpynb, toIpynb, hasError, newId, contentOf} from './notebook.js'
 import {Blobs, FileTree, MAX_FILE, notebookPath, pathIn, sizeText} from './files.js'
@@ -16,12 +16,14 @@ import {relays, turn} from './config.js'
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`
 const byName = new Intl.Collator('fr', {numeric: true}).compare
+const NAME_LENGTH = 60 // d'un apprenant
 
 /** @param setup {files, examples, evaluation} choisis à la création depuis le modèle, sinon undefined */
 export async function startTeacher(app, session, setup) {
   session.withdrawn ??= []
   session.unshown ??= [] // notebooks montrés en direct puis retirés : les apprenants effacent leur copie
   session.folders ??= [] // [{id, name, path, collapsed}] ; path : répertoire d'origine sur le disque ; space : les apprenants y créent leurs notebooks
+  session.removed ??= [] // apprenants retirés de la formation : leur page se ferme à leur prochaine connexion
   session.files ??= [] // données : [{id, name, folder, hash, size, given, reserved}] ; given : empreinte de la version envoyée
   const save = () => {
     const text = JSON.stringify(session)
@@ -31,6 +33,7 @@ export async function startTeacher(app, session, setup) {
   }
   const workspace = new Workspace()
   const sidebar = h('nav', {className: 'sidebar', ariaLabel: 'Notebooks et apprenants'})
+  const tabs = sideTabs(sidebar, 'Barre de gauche', [['notebooks', 'Notebooks'], ['learners', 'Apprenants']])
   const toggle = sidebarToggle()
   const notice = h('p', {className: 'notice', hidden: true, role: 'status'})
   const own = new Map() // id -> {doc, erase, sent, kernel, share, status, modified}
@@ -38,7 +41,8 @@ export async function startTeacher(app, session, setup) {
   let everyone = null // « Voir chez tous » : {source, uid, nb}, le notebook et l'apprenant affichés
   const online = new Set()
   const waiting = new Map() // uid -> nom
-  const presence = new Map() // uid -> {hand, nb, cell}
+  const left = new Map() // uid -> heure du départ, pour les apprenants partis depuis l'ouverture de la page
+  const presence = new Map() // uid -> {hand, about, nb, cell} ; about : le notebook pour lequel il demande de l'aide
   const expanded = new Set() // apprenants dont on affiche tous les notebooks
 
   const identity = await importUserIdentity(session.key)
@@ -82,8 +86,10 @@ export async function startTeacher(app, session, setup) {
   const link = openLink({
     session: session.id, secret: session.secret, identity, passive: false, relays, turn,
     accept: () => true, // filtré message par message ci-dessous
+    allowed: accepted,
     onJoin() {},
     onLeave(uid) {
+      if (online.has(uid) && accepted(uid)) left.set(uid, Date.now())
       online.delete(uid)
       waiting.delete(uid)
       presence.delete(uid)
@@ -127,9 +133,11 @@ export async function startTeacher(app, session, setup) {
   function onControl(m, uid) {
     if (m?.t === 'hello') {
       online.add(uid)
+      left.delete(uid)
       notice.hidden = true
       if (accepted(uid)) welcome(uid)
-      else waiting.set(uid, String(m.name).slice(0, 60) || 'Sans nom')
+      else if (m.admitted && session.removed.includes(uid)) link.refuse(uid) // retiré en son absence : sa page ne le sait pas encore
+      else waiting.set(uid, String(m.name).slice(0, NAME_LENGTH) || 'Sans nom')
       return draw()
     }
     if (!accepted(uid)) return
@@ -144,7 +152,7 @@ export async function startTeacher(app, session, setup) {
       return
     }
     const p = presence.get(uid) ?? {}
-    if (m.t === 'hand') presence.set(uid, {...p, hand: Boolean(m.up)})
+    if (m.t === 'hand') presence.set(uid, {...p, hand: Boolean(m.up), about: {nb: m.nb, live: m.live}})
     if (m.t === 'where') {
       presence.set(uid, {...p, nb: m.nb, cell: m.cell})
       // On suit d'office le notebook sur lequel il travaille ; les autres s'ouvrent à la demande.
@@ -154,13 +162,14 @@ export async function startTeacher(app, session, setup) {
   }
 
   function welcome(uid) {
-    link.sendControl({t: 'welcome', title: session.title}, uid)
+    link.sendControl({t: 'welcome', title: session.title, name: session.learners[uid].name}, uid)
     sendManifest(uid)
     sendLive(uid)
   }
 
   function admit(uid) {
     session.learners[uid] = {name: waiting.get(uid), notebooks: []}
+    session.removed = session.removed.filter(id => id !== uid)
     waiting.delete(uid)
     save()
     welcome(uid)
@@ -169,7 +178,63 @@ export async function startTeacher(app, session, setup) {
 
   function refuse(uid) {
     waiting.delete(uid)
-    link.sendControl({t: 'refused'}, uid)
+    link.refuse(uid)
+    draw()
+  }
+
+  /** Retire un apprenant accepté : plus rien ne part vers lui, et ce que l'on gardait de lui est effacé ici, pas chez lui. */
+  async function expel(uid) {
+    const {name} = session.learners[uid]
+    if (!confirm(`Retirer ${name} de la formation ?\n\nSa page se ferme, tout de suite ou à sa prochaine connexion, et ses notebooks disparaissent de votre écran.\n\nRien n’est effacé de son côté : en rechargeant sa page, ${name} vous enverra une nouvelle demande et, si vous l’acceptez, retrouvera tout dans le même état.`)) return
+    delete session.learners[uid]
+    session.removed.push(uid)
+    link.refuse(uid)
+    for (const m of [left, presence]) m.delete(uid)
+    expanded.delete(uid)
+    save()
+    if (everyone?.uid === uid) everyone.uid = everyone.nb = null
+    if (workspace.key?.startsWith(`u/${uid}/`)) workspace.empty(h('p', {}, `${name} ne fait plus partie de cette formation.`))
+    draw()
+    const own = `u/${uid}/`
+    for (const [key, r] of [...opening]) if (key.startsWith(uid + '/')) {
+      const {share, erase} = await r
+      share.close()
+      await erase()
+      opening.delete(key)
+      remote.delete(key)
+    }
+    for (const doc of await docNames(session.id)) if (doc.startsWith(own)) await (await openDoc(doc)).erase()
+  }
+
+  const needsHelp = uid => Boolean(presence.get(uid)?.hand)
+
+  /** Le notebook pour lequel il a demandé de l'aide, même s'il en a ouvert un autre depuis : le sien, ou celui du formateur suivi en direct. */
+  function helpAbout(uid) {
+    const {about, nb} = presence.get(uid) ?? {}, mine = id => session.learners[uid].notebooks.find(n => n.id === id)
+    const source = session.notebooks.find(n => n.id === about?.live)
+    if (source) return {kind: 'prof', id: source.id, title: source.title}
+    const n = mine(about?.nb) ?? mine(nb)
+    return n && {kind: 'learner', id: n.id, title: n.title}
+  }
+
+  /** Ouvre ce notebook ou, à défaut, la liste de ceux de l'apprenant. */
+  function goTo(uid) {
+    const about = helpAbout(uid)
+    if (about) return show(about.kind, about.id, uid)
+    expanded.add(uid)
+    tabs.select('learners')
+    draw()
+  }
+
+  /** Deux clics, avec les conséquences écrites : une demande close ne se retrouve pas. */
+  const askClose = (e, uid) => menu(e.currentTarget, [
+    ['Clore la demande d’aide', () => helped(uid), true, `Elle disparaît chez vous et chez ${session.learners[uid].name}. À faire une fois l’aide apportée.`]
+  ])
+
+  /** La demande d'aide est close, chez le formateur et chez l'apprenant. */
+  function helped(uid) {
+    presence.set(uid, {...presence.get(uid), hand: false})
+    link.sendControl({t: 'helped'}, uid)
     draw()
   }
 
@@ -254,7 +319,7 @@ export async function startTeacher(app, session, setup) {
 
   /** Dit au formateur qui voit ce notebook et qui peut le modifier. */
   function audience(n) {
-    if (n.evaluation) return 'Le fichier que chaque apprenant remplit. Pour changer les questions, remplacez-le depuis la barre de gauche.'
+    if (n.evaluation) return 'Le fichier que chaque apprenant remplit. Pour changer les questions, remplacez-le par le menu « ⋯ », à côté de « Voir les évaluations ».'
     const copies = n.version && `Chaque apprenant a sa propre copie, que lui et vous pouvez modifier${own.get(n.id).modified ? '. Vos derniers changements ne lui ont pas été envoyés' : ''}.`
     if (n.live) return `En direct : les apprenants le suivent et en gardent une copie, en lecture seule. ${copies ? 'Ils ont aussi un exemplaire modifiable.' : 'Vous seul pouvez le modifier.'}`
     if (copies) return `Votre original. ${copies}`
@@ -292,20 +357,38 @@ export async function startTeacher(app, session, setup) {
     changed()
   }
 
-  const pendingFile = f => !f.reserved && f.given !== f.hash
-  const pending = n => !n.reserved && (!n.version || own.get(n.id).modified)
+  const sendable = n => !n.version || own.get(n.id).modified
+  const sendableFile = f => f.given !== f.hash
+  const UP_TO_DATE = 'distribué, à jour'
+  const fileHint = f => !sendableFile(f) ? UP_TO_DATE : `${f.given ? 'données modifiées' : f.reserved ? 'réservé' : 'données'}, ${sizeText(f.size)}`
+  /** Répertoires dans l'ordre affiché ; ce qui n'en a pas vient en dernier, sous son propre titre. */
+  const byFolder = draw => [...session.folders.map(f => f.id), null].flatMap(id => draw(id).map(i => ({...i, group: session.folders.length ? folderName(id) ?? 'Sans répertoire' : null})))
+
+  /** Bouton « Distribuer » : toute la formation, rien de coché d'avance. Ce qui n'est pas coché ne change pas. Ce qui est déjà distribué, à jour, reste visible mais figé. */
+  async function distributeAny() {
+    // Un notebook part avec les données qu'il peut lire : celles de son répertoire et des répertoires au-dessus.
+    const dataFor = n => session.files.filter(f => sendableFile(f) && !f.reserved && (f.folder == null || (folderName(n.folder) + '/').startsWith(folderName(f.folder) + '/'))).map(f => f.id)
+    const items = byFolder(id => [
+      ...inFolder(id).map(n => ({id: n.id, label: n.title, brings: dataFor(n), locked: !sendable(n), hint: !sendable(n) ? UP_TO_DATE : n.version ? 'modifié depuis l’envoi' : n.live ? 'montré en direct' : n.reserved ? 'réservé' : 'jamais distribué'})),
+      ...filesIn(id).map(f => ({id: f.id, label: f.name, locked: !sendableFile(f), hint: fileHint(f)})),
+      ...(id !== null && !notebooksUnder(id).length && !filesUnder(id).length ? [{empty: 'Répertoire vide'}] : [])
+    ])
+    const chosen = await choose('Distribuer aux apprenants', 'Envoyer',
+      'Chacun reçoit sa propre copie, sans les sorties. Cocher un notebook coche aussi les données de son répertoire. Ce qui est grisé est déjà chez les apprenants, à jour.', items, {needed: true})
+    if (chosen) push(session.notebooks.filter(n => chosen.has(n.id)), session.files.filter(f => chosen.has(f.id)))
+  }
 
   /** only : un seul notebook, proposé avec les données de son répertoire. */
   async function distribute(id, only) {
     const list = only ? [only] : notebooksUnder(id)
-    const files = relatedFiles(id).filter(f => f.given !== f.hash)
+    const related = relatedFiles(id), files = related.filter(sendableFile)
     if (only && !files.length) return push([only])
     const chosen = await choose('Distribuer aux apprenants', 'Envoyer',
-      'Chacun reçoit sa propre copie, sans les sorties. Ce qui est décoché reste réservé au formateur, y compris la prochaine fois.',
-      [...list.filter(n => !n.version || own.get(n.id).modified).map(n => ({
-        id: n.id, label: nameFrom(id, n, n.title), checked: Boolean(only) || !n.reserved, hint: n.version ? 'modifié depuis l’envoi' : n.reserved ? 'réservé' : 'nouveau'
-      })), ...files.map(f => ({
-        id: f.id, label: nameFrom(id, f, f.name), checked: !f.reserved, hint: `${f.given ? 'données modifiées' : f.reserved ? 'réservé' : 'données'}, ${sizeText(f.size)}`
+      'Chacun reçoit sa propre copie, sans les sorties. Ce qui est décoché reste réservé au formateur, y compris la prochaine fois. Ce qui est grisé est déjà chez les apprenants, à jour.',
+      [...list.map(n => ({
+        id: n.id, label: nameFrom(id, n, n.title), checked: Boolean(only) || !n.reserved, locked: !sendable(n), hint: !sendable(n) ? UP_TO_DATE : n.version ? 'modifié depuis l’envoi' : n.reserved ? 'réservé' : 'nouveau'
+      })), ...(only ? files : related).map(f => ({
+        id: f.id, label: nameFrom(id, f, f.name), checked: !f.reserved, locked: !sendableFile(f), hint: fileHint(f)
       }))])
     if (!chosen) return
     for (const n of list) if (!n.version) n.reserved = !chosen.has(n.id)
@@ -313,14 +396,14 @@ export async function startTeacher(app, session, setup) {
     push(session.notebooks.filter(n => chosen.has(n.id)), files.filter(f => chosen.has(f.id)))
   }
 
-  async function showFolderLive(id) {
-    const list = notebooksUnder(id)
-    const some = list.some(n => n.live)
+  /** Bouton « En direct » : toute la formation, avec ce qui est montré en ce moment déjà coché. */
+  async function chooseLive() {
+    const list = ordered()
     const chosen = await choose('Montrer en direct', 'Appliquer',
       'Les apprenants suivent les notebooks cochés et en gardent une copie, sans pouvoir les modifier. Décocher arrête le direct, mais ils gardent leur copie.',
-      list.map(n => ({id: n.id, label: nameFrom(id, n, n.title), checked: some ? n.live : !n.reserved, hint: n.reserved && 'réservé'})))
+      byFolder(id => inFolder(id).map(n => ({id: n.id, label: n.title, checked: n.live, hint: n.live ? 'en direct' : n.reserved && 'réservé'}))))
     if (!chosen) return
-    for (const n of list) setLive(n, chosen.has(n.id))
+    for (const n of list) if (Boolean(n.live) !== chosen.has(n.id)) setLive(n, chosen.has(n.id))
     changed()
   }
 
@@ -347,10 +430,10 @@ export async function startTeacher(app, session, setup) {
   function openRemote(uid, id) {
     const key = `${uid}/${id}`
     if (!opening.has(key)) opening.set(key, (async () => {
-      const {doc} = await openDoc('u/' + key)
+      const {doc, erase} = await openDoc('u/' + key)
       const share = link.share('u/' + key, doc, {peers: () => (online.has(uid) ? [uid] : []), canWrite: from => from === uid})
       share.awareness.setLocalStateField('user', {name: 'Formateur', color: '#b4530a', colorLight: '#b4530a33'})
-      const r = {doc, share, status: {status: 'off', detail: online.has(uid) ? '' : 'Apprenant déconnecté'}}
+      const r = {doc, erase, share, status: {status: 'off', detail: online.has(uid) ? '' : 'Apprenant déconnecté'}}
       let timer
       doc.on('update', () => (timer ??= setTimeout(() => ((timer = null), draw()), 300)))
       remote.set(key, r)
@@ -603,6 +686,7 @@ export async function startTeacher(app, session, setup) {
       ['Importer un répertoire ici…', async () => importFiles(await pickFiles({directory: true}), undefined, f)],
       ['Nouveau notebook ici…', () => newNotebook(f.id)],
       ['Nouveau fichier texte ici…', () => newText(f.id)],
+      (list.some(sendable) || relatedFiles(f.id).some(sendableFile)) && ['Distribuer ce répertoire…', () => distribute(f.id)],
       ['Renommer (F2)', () => rename(f.id)],
       (list.some(held) || files.some(f => f.given)) && ['Retirer chez les apprenants', () => askWithdraw(list, `tout le répertoire « ${f.name} »`, files), true],
       ['Supprimer…', () => {
@@ -641,6 +725,7 @@ export async function startTeacher(app, session, setup) {
   // --- renommage sur place : double-clic, F2 ou menu ---
   let renaming = false
   function rename(id) {
+    if (id.startsWith('learner/')) return renameLearner(id.slice(8))
     const folder = session.folders.find(f => f.id === id)
     const n = session.notebooks.find(n => n.id === id)
     const button = sidebar.querySelector(`[data-rename="${id}"]`)
@@ -661,6 +746,23 @@ export async function startTeacher(app, session, setup) {
       }
       changed()
     })
+  }
+
+  /** Le nom se change ici seulement : la page de l'apprenant l'affiche, tout de suite ou à sa prochaine connexion. */
+  function renameLearner(uid) {
+    const learner = session.learners[uid]
+    const button = sidebar.querySelector(`[data-rename="learner/${uid}"]`)
+    if (!button || renaming) return
+    renaming = true
+    editInPlace(button, learner.name, name => {
+      renaming = false
+      if (!name) return draw()
+      learner.name = name
+      if (online.has(uid)) link.sendControl({t: 'name', name}, uid)
+      if (workspace.key?.startsWith(`u/${uid}/`)) workspace.setContext(workspace.key, copyOf(learner))
+      save()
+      draw()
+    }, NAME_LENGTH)
   }
 
   // Le premier clic ouvre et redessine la barre : on reconnaît le double-clic nous-mêmes.
@@ -717,6 +819,8 @@ export async function startTeacher(app, session, setup) {
     bar.update(everyone.uid, people)
   }
 
+  const copyOf = learner => `Copie de ${learner.name}, que vous pouvez modifier tous les deux.`
+
   let showing = 0
   async function show(kind, id, uid, inEveryone = false) {
     const turn = ++showing // un clic plus récent l'emporte sur un notebook encore en route
@@ -741,7 +845,7 @@ export async function startTeacher(app, session, setup) {
       if (turn !== showing) return
       const order = t => cell => link.sendControl({t, nb: id, ...(typeof cell === 'string' && {cell})}, uid)
       workspace.open({
-        key: `u/${uid}/${id}`, title: learner.notebooks.find(n => n.id === id)?.title ?? id, context: `Copie de ${learner.name}, que vous pouvez modifier tous les deux.`,
+        key: `u/${uid}/${id}`, title: learner.notebooks.find(n => n.id === id)?.title ?? id, context: copyOf(learner),
         doc: r.doc, awareness: r.share.awareness, status: r.status, exportable: true,
         controls: {run: order('run'), interrupt: order('interrupt'), restart: order('restart'), answer: (cell, text) => link.sendControl({t: 'answer', nb: id, cell, text}, uid), ask: q => askLearner(uid, id, q)}
       })
@@ -751,30 +855,18 @@ export async function startTeacher(app, session, setup) {
 
   const item = (key, label, onclick, ...extra) =>
     h('button', {className: 'item', 'data-focus': key, ariaCurrent: workspace.key === key ? 'true' : null, onclick}, h('span', {className: 'label', title: label}, label), ...extra)
-  const renamable = (id, button) => {
+  const renamable = (id, button, title = 'Double-cliquer pour renommer') => {
     button.dataset.rename = id
-    button.title = 'Double-cliquer pour renommer'
+    button.title = title
     return button
   }
   const more = (label, onclick, id) => h('button', {className: 'more', ariaLabel: `Actions : ${label}`, title: 'Actions', onclick, 'data-more': id}, '⋯')
 
   const drawNotebook = n => h('div', {className: 'own'},
     renamable(n.id, item('prof/' + n.id, n.title, clickOrRename(n.id, () => show('prof', n.id)),
-      n.live ? h('small', {className: 'live'}, 'en direct, lecture seule') : n.shown && h('small', {}, 'direct arrêté'),
+      n.live ? h('small', {}, h('span', {className: 'live'}, 'en direct'), ', lecture seule') : n.shown && h('small', {}, 'direct arrêté'),
       n.version ? h('small', {}, own.get(n.id).modified ? 'distribué, modifié depuis l’envoi' : 'distribué, une copie chacun') : n.reserved && h('small', {}, 'réservé'))),
     more(n.title, e => notebookMenu(e, n), n.id))
-
-  function drawActions(id) {
-    const list = notebooksUnder(id), files = filesUnder(id)
-    if (!list.length && !files.length) return h('p', {className: 'hint'}, 'Répertoire vide.')
-    const waitingCount = list.filter(pending).length + relatedFiles(id).filter(pendingFile).length
-    const canSend = list.some(n => !n.version || own.get(n.id).modified) || relatedFiles(id).some(f => f.given !== f.hash)
-    const live = list.filter(n => n.live).length
-    return h('div', {className: 'folder-actions'},
-      h('button', {disabled: !canSend, onclick: () => distribute(id)},
-        !canSend ? 'Tout est à jour' : !waitingCount ? 'Distribuer les réservés…' : [...list, ...files].some(n => n.version || n.given) ? `Mettre à jour (${waitingCount})…` : `Distribuer (${waitingCount})…`),
-      list.length > 0 && h('button', {onclick: () => showFolderLive(id)}, live ? `En direct (${live})…` : 'En direct…'))
-  }
 
   const openData = new Set()
   function drawFiles(id) {
@@ -803,80 +895,122 @@ export async function startTeacher(app, session, setup) {
       renamable(f.id, h('button', {className: 'item folder-name', 'data-focus': f.id, ariaExpanded: String(!f.collapsed), onclick: clickOrRename(f.id, fold, fold)},
         h('span', {className: 'caret'}), icon('folder'), h('span', {className: 'label', title: f.name}, f.name), h('small', {}, inFolder(f.id).length + filesIn(f.id).length))),
       more(f.name, e => folderMenu(e, f), f.id)),
-    !f.collapsed && h('div', {className: 'folder-body'}, drawActions(f.id), inFolder(f.id).map(drawNotebook), drawFiles(f.id)))
+    !f.collapsed && h('div', {className: 'folder-body'}, !notebooksUnder(f.id).length && !filesUnder(f.id).length && h('p', {className: 'hint'}, 'Répertoire vide.'), inFolder(f.id).map(drawNotebook), drawFiles(f.id)))
   }
+
+  const leftText = time => {
+    const minutes = Math.floor((Date.now() - time) / 60_000)
+    return minutes < 1 ? 'hors ligne depuis un instant' : `hors ligne depuis ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`}`
+  }
+  setInterval(() => sidebar.querySelectorAll('[data-left]').forEach(el => (el.textContent = leftText(Number(el.dataset.left)))), 20_000)
 
   function drawLearner([uid, l]) {
     const p = presence.get(uid)
     const all = expanded.has(uid)
     const here = online.has(uid) ? p?.nb : null
     const open = n => () => show('learner', n.id, uid)
+    const fold = () => (expanded.delete(uid) || expanded.add(uid), draw())
     return h('div', {className: 'learner', 'data-online': String(online.has(uid))},
-      h('button', {className: 'item learner-name', ariaExpanded: String(all), title: 'Afficher tous ses notebooks', onclick: () => (all ? expanded.delete(uid) : expanded.add(uid), draw())},
+      h('div', {className: 'learner-row'}, renamable('learner/' + uid, h('button', {className: 'item learner-name', 'data-focus': 'learner/' + uid, ariaExpanded: String(all), onclick: clickOrRename('learner/' + uid, fold, fold)},
         h('i', {className: 'dot'}), h('span', {className: 'label'}, l.name),
         p?.hand && h('strong', {className: 'hand'}, 'Demande de l’aide'),
-        h('span', {className: 'caret'})),
+        h('span', {className: 'caret'}),
+        left.has(uid) && h('small', {className: 'left', 'data-left': left.get(uid)}, leftText(left.get(uid)))),
+        'Cliquer pour afficher tous ses notebooks, double-cliquer (ou F2) pour changer son nom'),
+        iconButton('trash', `Retirer ${l.name} de la formation`, () => expel(uid), 'trash')),
       l.notebooks.filter(n => (all || n.id === here) && n !== theirs(l)).map(n => {
         const r = remote.get(`${uid}/${n.id}`)
         return item(`u/${uid}/${n.id}`, n.title, open(n), here === n.id && h('small', {className: 'active', title: `${l.name} est sur ce notebook en ce moment`}, 'actif'), r && hasError(r.doc) && h('small', {className: 'bad'}, 'erreur'))
       }))
   }
 
-  const answered = h('span', {className: 'badge'})
-  const collectButton = h('button', {onclick: seeEvaluations}, 'Voir les évaluations', answered)
+  // --- évaluation : tout est dans la barre du haut, réuni dans un cadre ---
+  const answered = h('span', {className: 'count-text'})
+  const collectButton = h('button', {onclick: seeEvaluations}, 'Voir les évaluations')
+  const evaluationTools = h('div', {className: 'evaluation', role: 'group', ariaLabel: 'Évaluation'}, collectButton, answered,
+    more('évaluation', e => menu(e.currentTarget, [
+      ['Ouvrir le fichier', () => show('prof', evaluation().id), false, evaluation().title],
+      ['Remplacer le fichier…', importEvaluation],
+      ['Supprimer…', removeEvaluation, true]
+    ])))
+  const addEvaluation = h('button', {onclick: importEvaluation, title: 'Les apprenants auront alors un bouton « Évaluer la formation ».'}, 'Ajouter une évaluation…')
 
   function drawEvaluation() {
-    const n = evaluation()
-    collectButton.hidden = !n
-    if (!n) return h('section', {}, h('h3', {}, 'Évaluation'),
-      h('button', {className: 'import', onclick: importEvaluation}, 'Importer un fichier d’évaluation…'),
-      h('p', {className: 'hint'}, 'Les apprenants auront alors un bouton « Évaluer la formation ».'))
+    evaluationTools.hidden = !evaluation()
+    addEvaluation.hidden = Boolean(evaluation())
     const done = answers().length, total = Object.keys(session.learners).length
     answered.textContent = `${done} sur ${total}`
-    collectButton.title = `${plural(done, 'apprenant')} sur ${total} ${done > 1 ? 'ont' : 'a'} rempli l’évaluation. Les réponses arrivent ici toutes seules ; cliquez pour les ouvrir dans un fichier zip.`
-    return h('section', {}, h('h3', {}, 'Évaluation'), h('div', {className: 'own'},
-      item('prof/' + n.id, n.title, () => show('prof', n.id)),
-      more(n.title, e => menu(e.currentTarget, [
-        ['Remplacer le fichier…', importEvaluation],
-        ['Supprimer…', removeEvaluation, true]
-      ]), n.id)))
+    answered.title = `${plural(done, 'apprenant')} sur ${total} ${done > 1 ? 'ont' : 'a'} rempli l’évaluation`
+    collectButton.title = 'Les réponses arrivent ici toutes seules ; cliquez pour les ouvrir dans un fichier zip.'
+  }
+
+  /** Ce qui demande une action, visible quel que soit l'onglet. */
+  function drawAlerts() {
+    const calls = present().filter(needsHelp)
+    const alert = (name, text, ...buttons) => h('div', {className: 'request'}, h('span', {className: 'who', title: name}, h('strong', {}, name), h('small', {}, text)), h('span', {className: 'answers'}, buttons))
+    tabs.setAlerts(new Map([
+      ...calls.map(uid => {
+        const name = session.learners[uid].name, title = helpAbout(uid)?.title
+        return [`help/${uid}/${name}/${title}`, () => {
+          const row = alert(name, title ? `demande de l’aide sur « ${title} »` : 'demande de l’aide',
+            h('button', {className: 'primary', onclick: () => goTo(uid)}, 'Voir'),
+            h('button', {className: 'close-help', title: `Clore la demande d’aide, chez vous et chez ${name}`, onclick: e => askClose(e, uid)}, 'Clore l’aide'))
+          row.classList.add('help-call')
+          return row
+        }]
+      }),
+      ...[...waiting].map(([uid, name]) => ['enter/' + uid, () => alert(name, 'veut entrer',
+        h('button', {className: 'primary', onclick: () => admit(uid)}, 'Accepter'), h('button', {onclick: () => refuse(uid)}, 'Refuser'))])
+    ]))
+    const here = present().length, total = Object.keys(session.learners).length
+    tabs.mark('learners', total ? [`${here} sur ${total} en ligne`, calls.length && (calls.length > 1 ? `${calls.length} demandent de l’aide` : '1 demande de l’aide')].filter(Boolean).join(', ') : '',
+      calls.length > 0 && h('span', {className: 'calls'}, icon('hand'), String(calls.length)),
+      total > 0 && h('span', {className: 'present', 'data-on': String(here > 0)}, h('i', {className: 'dot'}), `${here}/${total}`))
+    toggle.notify(waiting.size + calls.length)
   }
 
   function draw() {
     drawEveryone()
     const shown = session.notebooks.find(n => workspace.key === 'prof/' + n.id)
     if (shown) workspace.setContext(workspace.key, audience(shown))
+    drawAlerts()
+    drawEvaluation()
     if (renaming) return
     const focus = sidebar.contains(document.activeElement) && document.activeElement.dataset.focus
-    const learners = Object.entries(session.learners).sort(([a, x], [b, y]) => online.has(b) - online.has(a) || byName(x.name, y.name))
-    toggle.notify(waiting.size + present().filter(uid => presence.get(uid)?.hand).length)
-    const loose = inFolder(null)
-    const firstGiven = ordered().find(n => n.version)
-    sidebar.replaceChildren(...[
-      waiting.size > 0 && h('section', {className: 'waiting'},
-        h('h3', {}, 'Demandent à entrer'),
-        [...waiting].map(([uid, name]) => h('div', {className: 'request'},
-          h('span', {className: 'label'}, name),
-          h('button', {className: 'primary', onclick: () => admit(uid)}, 'Accepter'),
-          h('button', {onclick: () => refuse(uid)}, 'Refuser')))),
-      h('section', {},
-        h('div', {className: 'section-head'}, h('h3', {}, 'Mes notebooks'), h('button', {onclick: addMenu}, 'Ajouter')),
-        session.folders.map(drawFolder),
-        (loose.length > 0 || filesIn(null).length > 0) && h('div', {className: 'folder'},
-          session.folders.length > 0 && h('p', {className: 'hint'}, 'Sans répertoire'), drawActions(null), loose.map(drawNotebook), drawFiles(null)),
-        drawCreated(tree, blobs)),
-      drawEvaluation(),
-      h('section', {},
-        h('div', {className: 'section-head'}, h('h3', {}, 'Apprenants ', h('small', {}, `(${present().length} en ligne)`)),
-          firstGiven && learners.length > 0 && h('button', {
-            title: 'Un onglet par apprenant, avec son notebook',
-            onclick: () => showEveryone((shown?.version && !shown.evaluation ? shown : firstGiven).id)
-          }, 'Voir tous')),
-        !learners.length && h('p', {className: 'hint'}, 'Envoyez le lien d’invitation, puis acceptez chaque arrivée ici.'),
-        learners.map(drawLearner))
+    // D'abord ceux qui appellent, puis ceux qui viennent de partir, ceux qui sont là et les absents.
+    const rank = uid => (needsHelp(uid) ? 0 : left.has(uid) ? 1 : online.has(uid) ? 2 : 3)
+    const learners = Object.entries(session.learners).sort(([a, x], [b, y]) => rank(a) - rank(b) || byName(x.name, y.name))
+    const loose = inFolder(null), all = ordered(), canSend = all.some(sendable) || session.files.some(sendableFile)
+    // Ce que les apprenants ont en ce moment, dans toute la formation.
+    const notebooks = all.filter(n => n.version).length, data = session.files.filter(f => f.given).length, given = notebooks + data, live = all.filter(n => n.live).length
+    const stale = all.filter(n => n.version && sendable(n)).length + session.files.filter(f => f.given && sendableFile(f)).length
+    const givenText = !given ? 'rien de distribué' : `${plural(given, 'fichier')} ${given > 1 ? 'distribués' : 'distribué'}${data ? ` dont ${data} de données` : ''}${stale ? `, ${stale} à mettre à jour` : ''}`
+    const liveText = live ? `${plural(live, 'notebook')} en direct` : 'rien en direct'
+    const firstGiven = all.find(n => n.version)
+    tabs.panel('notebooks').replaceChildren(...[
+      h('div', {className: 'panel-tools'},
+        h('button', {onclick: addMenu, title: 'Importer ou créer des notebooks, des fichiers et des répertoires'}, 'Ajouter'),
+        h('button', {onclick: distributeAny, disabled: !all.length && !session.files.length, ariaLabel: `Distribuer, ${givenText}`, title: `${givenText}.\n${canSend ? 'Cliquez pour choisir quoi donner aux apprenants : chacun a son exemplaire, modifiable.' : all.length ? 'Les apprenants ont déjà tout, à jour. Cliquez pour voir la liste.' : 'Ajoutez d’abord des notebooks.'}`},
+          'Distribuer', h('span', {className: 'tally', 'data-on': String(given > 0)}, String(given))),
+        h('button', {onclick: chooseLive, disabled: !all.length, ariaLabel: `En direct, ${liveText}`, title: `${liveText}.\n${all.length ? 'Cliquez pour choisir ce que les apprenants suivent, en lecture seule.' : 'Ajoutez d’abord des notebooks.'}`},
+          'En direct', h('span', {className: 'tally live', 'data-on': String(live > 0)}, String(live)))),
+      ...session.folders.map(drawFolder),
+      (loose.length > 0 || filesIn(null).length > 0) && h('div', {className: 'folder'},
+        session.folders.length > 0 && h('p', {className: 'hint'}, 'Sans répertoire'), loose.map(drawNotebook), drawFiles(null)),
+      drawCreated(tree, blobs)
+    ].filter(Boolean))
+    tabs.panel('learners').replaceChildren(...[
+      learners.length > 0 && h('div', {className: 'panel-head'}, h('span', {}, `${present().length} en ligne sur ${learners.length}`),
+        firstGiven && h('button', {
+          title: 'Un onglet par apprenant, avec son notebook',
+          onclick: () => showEveryone((shown?.version && !shown.evaluation ? shown : firstGiven).id)
+        }, 'Voir tous')),
+      !learners.length && h('p', {className: 'hint'}, 'Envoyez le lien d’invitation. Chaque arrivée s’affichera en haut de cette barre, et vous l’accepterez d’un clic.'),
+      ...learners.map(drawLearner)
     ].filter(Boolean))
     if (focus) sidebar.querySelector(`[data-focus="${focus}"]`)?.focus()
   }
+  tabs.select('notebooks')
 
   const copy = async e => {
     await navigator.clipboard.writeText(invite)
@@ -898,7 +1032,7 @@ export async function startTeacher(app, session, setup) {
       toggle, h('a', {href: '#', className: 'brand'}, logo(), 'Belay'),
       h('h1', {}, session.title),
       h('span', {className: 'role'}, 'Formateur'),
-      collectButton,
+      evaluationTools, addEvaluation,
       backupBox(),
       h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')),
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, sidebarResizer(sidebar), workspace.el))

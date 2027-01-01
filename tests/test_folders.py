@@ -18,7 +18,7 @@ with site() as (browser, url):
     folder = lambda n: prof.locator(".folder", has=prof.locator(".folder-name .label", has_text=__import__("re").compile(f"^{n}$")))
     def import_dir():
         choose_dir(prof, root)
-        prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
+        prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
     import_dir()
     expect(prof.locator(".notice")).to_contain_text("5 notebooks ajoutés", timeout=10_000)
     step(f"{names(prof)} {items(prof)} | {prof.locator('.notice').inner_text()}")
@@ -33,7 +33,7 @@ with site() as (browser, url):
     step("renommage et réimport OK")
 
     # Plusieurs fichiers dans un répertoire créé à la main, puis déplacement
-    prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Nouveau répertoire…").click()
+    prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Nouveau répertoire…").click()
     prof.locator("dialog input").fill("Projet"); prof.get_by_role("button", name="Créer").click()
     with prof.expect_file_chooser() as fc: act(prof, "Projet", "Importer des fichiers ici…")
     fc.value.set_files([{"name": f"P{i}.ipynb", "mimeType": "application/json", "buffer": notebook(("code", f"p = {i}"))} for i in (1, 2)])
@@ -43,7 +43,7 @@ with site() as (browser, url):
     step("import multiple et déplacement OK")
 
     # Distribuer tout le répertoire sauf le corrigé
-    folder("Bases").get_by_role("button", name="Distribuer (5)…").click()
+    act(prof, "Bases", "Distribuer ce répertoire…")
     prof.locator(".checklist label", has_text="Corrigé").locator("input").uncheck()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/dialog.png")
     prof.get_by_role("button", name="Envoyer").click()
@@ -55,10 +55,11 @@ with site() as (browser, url):
     step(f"chez Alice : {names(alice)} {items(alice)}")
     assert names(alice) == ["Bases"] and items(alice) == ["Exercice 1", "Exercice 2", "Exercice 10"]
 
-    # Montrer tout le répertoire en direct : le corrigé réservé est décoché d'office
-    folder("Bases").get_by_role("button", name="En direct…").click()
-    assert not prof.locator(".checklist label", has_text="Corrigé").locator("input").is_checked()
-    every = prof.get_by_label("Tout sélectionner"); boxes = prof.locator(".checklist input"); ticked = lambda: sum(b.is_checked() for b in boxes.all())
+    # Montrer un répertoire en direct, sauf le corrigé : une case par répertoire, rien de coché au départ
+    prof.get_by_role("button", name="En direct, rien en direct").click(); assert prof.locator(".checklist input:checked").count() == 0
+    assert prof.locator(".checklist .group").all_inner_texts() == ["Bases", "Projet"]
+    whole = prof.get_by_role("checkbox", name="Répertoire Bases", exact=True); whole.check(); prof.locator(".checklist label", has_text="Corrigé").locator("input").uncheck(); assert whole.evaluate("e => e.indeterminate")
+    every = prof.get_by_label("Tout sélectionner"); boxes = prof.locator(".checklist label:not(.group) input"); ticked = lambda: sum(b.is_checked() for b in boxes.all())
     start = [b.is_checked() for b in boxes.all()]; assert every.evaluate("e => e.indeterminate") and not every.is_checked()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/choose.png")
     every.click(); assert ticked() == len(start) and every.is_checked(); expect(prof.locator(".check-all small")).to_have_text(f"{len(start)} sur {len(start)}")
@@ -66,7 +67,13 @@ with site() as (browser, url):
     for b, on in zip(boxes.all(), start): b.set_checked(on)
     assert every.evaluate("e => e.indeterminate"); step("tout sélectionner, tout désélectionner OK")
     prof.get_by_role("button", name="Appliquer").click()
-    expect(alice.locator("section", has_text="Notebooks du formateur").first.locator(".item")).to_have_count(3)
+    tally = prof.locator(".panel-tools .tally"); expect(tally).to_have_text(["4", "3"]); prof.get_by_role("button", name="Distribuer, 4 fichiers distribués dont 1 de données").click(); assert prof.locator(".checklist label", has_text="Corrigé").locator("small").inner_text() == "réservé"
+    # Ce qui est déjà distribué reste dans la liste, figé
+    sent = prof.locator(".checklist label", has_text="Exercice 10"); assert sent.locator("small").inner_text() == "distribué, à jour" and sent.locator("input").is_checked() and sent.locator("input").is_disabled()
+    assert not prof.locator(".checklist input:checked:enabled").count() and prof.get_by_role("button", name="Envoyer").is_disabled()
+    if SHOTS: prof.screenshot(path=f"{SHOTS}/distribute.png")
+    prof.get_by_role("button", name="Annuler").click()
+    expect(alice.locator("#panel-live .item")).to_have_count(3)
     assert "secret" not in alice.evaluate("document.body.innerText")
 
     # Le renommage suit chez l'apprenant, et l'état survit au rechargement
@@ -83,7 +90,7 @@ with site() as (browser, url):
     ex("Exercice 10").click(); expect(prof.locator(".nb-head h2")).to_have_text("Exercice 10"); assert prof.locator(".rename").count() == 0
     prof.wait_for_timeout(500)
     ex("Exercice 10").dblclick(); prof.locator(".rename").fill("Synthèse"); prof.keyboard.press("Enter")
-    expect(prof.locator(".nb-head h2")).to_have_text("Synthèse"); expect(alice.locator(".folder .item", has_text="Synthèse")).to_have_count(1)
+    expect(tally).to_have_text(["4", "3"]); expect(prof.locator(".nb-head h2")).to_have_text("Synthèse"); expect(alice.locator(".folder .item", has_text="Synthèse")).to_have_count(1)
     ex("Synthèse").click(); prof.wait_for_timeout(500); prof.keyboard.press("F2"); prof.locator(".rename").fill("raté"); prof.keyboard.press("Escape")
     ex("Synthèse").wait_for(); prof.wait_for_timeout(500); prof.keyboard.press("F2") if ex("Synthèse").evaluate("e => (e.focus(), 1)") else None
     prof.locator(".rename").fill("Exercice 1"); prof.keyboard.press("Enter"); expect(prof.locator(".notice")).to_contain_text("déjà pris")
@@ -96,10 +103,15 @@ with site() as (browser, url):
         drag(480); assert width() == 480, width()
         grip.press("ArrowRight"); assert width() == 500; p.reload(); p.locator(".folder-name").first.wait_for(); assert width() == 500
         if SHOTS: p.screenshot(path=f"{SHOTS}/wide-{'prof' if p is prof else 'alice'}.png")
-        drag(20); assert width() == 220; drag(1300); assert width() == 816, width()
+        # Deux onglets de même taille, sur une ligne, quelle que soit la largeur ; le repère reste collé au nom
+        shape = lambda: p.locator(".side-tabs button").evaluate_all("l => l.map(t => { const b = t.getBoundingClientRect(), m = t.querySelector('.marks').getBoundingClientRect(), n = t.firstChild.getBoundingClientRect(); return [b.width, b.height, m.width ? m.left - n.right : 7, t.scrollWidth - t.clientWidth] })")
+        for to in (20, 310, 700):
+            drag(to); assert p.locator(".panel-tools").count() == 0 or p.locator(".panel-tools").evaluate("e => { const t = [...e.querySelectorAll('.tally')], old = t.map(x => x.textContent); t.forEach(x => (x.textContent = '88')); const ok = e.scrollWidth <= e.clientWidth && e.offsetHeight < 40; t.forEach((x, k) => (x.textContent = old[k])); return ok }"); assert width() == max(to, 304), width(); a, b = shape(); assert abs(a[0] - b[0]) < 1 and a[1] == b[1] <= 46 and abs(b[2] - 7) < 1 and max(a[3], b[3]) <= 0, (to, a, b)
+            if SHOTS: p.screenshot(path=f"{SHOTS}/tabs-{'prof' if p is prof else 'alice'}-{to}.png")
+        drag(1300); assert width() == 816, width()
         grip.dblclick(); assert width() == 310; p.reload(); p.locator(".folder-name").first.wait_for(); assert width() == 310
     step("largeur de la barre de gauche OK"); expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000)
-    prof.get_by_role("button", name="Voir tous").click()
+    side(prof, "Apprenants"); prof.get_by_role("button", name="Voir tous").click(); side(prof, "Notebooks")
     expect(prof.locator(".everyone button")).to_have_count(1); act(prof, "Exercice 2", "Voir chez tous")
     expect(cell(prof, 0)).to_contain_text("n = 222", timeout=10_000); expect(prof.locator(".context")).to_contain_text("Copie de Alice")
     # Renvoi pendant que les onglets sont ouverts : on suit le nouvel exemplaire, puis le retrait ferme les onglets

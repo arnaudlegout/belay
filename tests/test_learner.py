@@ -36,7 +36,7 @@ with site() as (browser, url):
     expect(labels("EspaceFormation")).to_have_text(["mon_notebook", "Notebook 1", "mes essais", "Mes essais (2)"])
     cell(alice, 0).locator(".cm-content").click(); alice.keyboard.type("open('créé.txt', 'w').write('x'); print('fait')"); run(alice, 0); done(alice, 0)
     mine = prof.locator(".learner .item", has_text="Mes essais (2)"); expect(mine.locator(".active")).to_have_text("actif", timeout=8_000)
-    mine.click(); expect(cell(prof, 0)).to_contain_text("créé.txt", timeout=8_000); step("notebooks créés dans EspaceFormation, visibles du formateur")
+    side(prof, "Apprenants"); mine.click(); side(prof, "Notebooks"); expect(cell(prof, 0)).to_contain_text("créé.txt", timeout=8_000); step("notebooks créés dans EspaceFormation, visibles du formateur")
     if SHOTS: alice.screenshot(path=f"{SHOTS}/learner.png")
 
     course = ["EspaceFormation/mon_notebook.ipynb", "EspaceFormation/Notebook 1.ipynb", "EspaceFormation/mes essais.ipynb", "EspaceFormation/Mes essais (2).ipynb", "EspaceFormation/créé.txt"]
@@ -51,7 +51,7 @@ with site() as (browser, url):
         whole("Exos").uncheck(); assert not whole("Exos/data").is_checked(); alice.locator(".checklist .member", has_text="Exo 9").click(); assert whole("Exos/avancé").is_checked() and whole("Exos").evaluate("e => e.indeterminate")
         alice.locator(".checklist .member", has_text="créé.txt").click(); expect(alice.locator(".check-all small")).to_have_text("5 sur 8")
     _, z = fetch(alice, MINE, some); assert sorted(z.namelist()) == sorted(course[:4] + exos[1:2])
-    _, z = fetch(alice, HIS); assert z.namelist() == ["notebook_prof.ipynb"] and "import pandas" in z.read("notebook_prof.ipynb").decode()
+    side(alice, "Formateur"); _, z = fetch(alice, HIS); side(alice, "Mes notebooks"); assert z.namelist() == ["notebook_prof.ipynb"] and "import pandas" in z.read("notebook_prof.ipynb").decode()
     step("tout, une sélection, les notebooks du formateur : zip corrects")
 
     # Renommage par le formateur, exercice retiré après modification, puis tout en un clic
@@ -71,7 +71,7 @@ with site() as (browser, url):
     alice.get_by_role("button", name="Évaluer la formation").click(); context = alice.locator(".context"); expect(context).to_contain_text("au fur et à mesure")
     prof_url = prof.url; prof.goto("about:blank"); expect(context).to_contain_text("n’est pas connecté", timeout=40_000)
     alice.locator(".text-file .cm-content").click(); alice.keyboard.type("écrit seul"); alice.wait_for_timeout(300)
-    prof.goto(prof_url); expect(prof.locator(".badge")).to_have_text("1 sur 1", timeout=60_000); expect(context).to_contain_text("au fur et à mesure"); step("évaluation écrite sans le formateur : arrivée à son retour")
+    prof.goto(prof_url); expect(prof.locator(".evaluation .count-text")).to_have_text("1 sur 1", timeout=60_000); expect(context).to_contain_text("au fur et à mesure"); step("évaluation écrite sans le formateur : arrivée à son retour")
 
     # Formation vide : pas d'EspaceFormation, la création reste possible
     other = new_page(browser, "prof 2", problems); create_session(other, url, "Vide"); bob = new_page(browser, "Bob", problems); join(bob, other)

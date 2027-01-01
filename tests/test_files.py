@@ -14,12 +14,14 @@ write("data/ventes.csv", b"a,b\n1,2\n3,4\n"); write("outils.py", b"v = 'module'"
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); create_session(prof, url)
     choose_dir(prof, root)
-    prof.get_by_role("button", name="Ajouter").click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
+    prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
     expect(prof.locator(".notice")).to_contain_text("2 notebooks ajoutés ; 4 fichiers de données ajoutés", timeout=10_000)
     assert prof.locator(".folder-name").count() == 1
-    prof.get_by_role("button", name="Distribuer (6)…").click()
-    prof.locator(".checklist label", has_text="solution.csv").locator("input").uncheck()
-    prof.get_by_role("button", name="Envoyer").click()
+    prof.get_by_role("button", name="Distribuer, rien de distribué").click(); box = lambda t: prof.locator(".checklist label", has_text=t).locator("input"); send = prof.get_by_role("button", name="Envoyer")
+    assert prof.locator(".checklist input:checked").count() == 0 and send.is_disabled()  # rien n'est coché d'avance
+    box("TP").check(); assert box("ventes").is_checked() and box("outils").is_checked() and not box("Autre").is_checked()  # un notebook part avec ses données
+    prof.get_by_label("Tout sélectionner").check(); box("solution.csv").uncheck(); expect(prof.locator(".check-all small")).to_have_text("5 sur 6")
+    prof.get_by_role("button", name="Envoyer").click(); prof.get_by_role("button", name="Distribuer, 5 fichiers distribués dont 3 de données", exact=True).wait_for()
     alice = new_page(browser, "Alice", problems)
     alice.goto(prof.locator("[data-invite]").get_attribute("data-invite"))
     alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click()
@@ -45,7 +47,7 @@ with site() as (browser, url):
     go(8, "4", secret); assert "abcd" not in out(alice, 8)
     # Le prof répond à la place d'Alice
     alice.locator(".cells .cell").nth(3).locator(".run").click()
-    prof.locator(".learner .item", has_text="TP").click()
+    side(prof, "Apprenants"); prof.locator(".learner .item", has_text="TP").click()
     field = cell(prof, 3).locator(".prompt input"); field.wait_for(timeout=10_000)
     if SHOTS: prof.screenshot(path=f"{SHOTS}/input.png")
     field.fill("du prof"); field.press("Enter")

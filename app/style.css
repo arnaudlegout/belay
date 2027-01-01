@@ -70,7 +70,7 @@ body:has(.home) { background: var(--wash) }
 }
 
 /* --- cadre d'une formation --- */
-.layout { height: 100dvh; display: grid; grid-template: auto auto 1fr / min(var(--side, 310px), 60vw) 1fr; grid-template-areas: "top top" "notice notice" "side work" }
+.layout { height: 100dvh; display: grid; grid-template: auto auto 1fr / clamp(304px, var(--side, 310px), 60vw) 1fr; grid-template-areas: "top top" "notice notice" "side work" }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 56px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line) }
 .top h1 { font-size: 16px; font-weight: 650; margin: 0; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .top .brand { display: inline-flex; align-items: center; gap: 9px; padding-right: 14px; border-right: 1px solid var(--line); font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); text-decoration: none } .brand .logo { width: 28px; height: 28px }
@@ -91,7 +91,9 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 .autosave input:checked { background: var(--accent) } .autosave input:checked::after { translate: 13px } .autosave input:disabled { background: var(--line-strong) }
 .autosave small { font-size: 13px; font-weight: 400; color: var(--muted) } .top .autosave[data-bad=true] small { color: var(--amber) }
 .home .autosave { font-size: 15px; font-weight: 600 }
-.badge { display: inline-block; min-width: 58px; margin-left: 8px; padding: 0 8px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums }
+/* Un seul cadre pour l'évaluation : le bouton, le nombre de réponses, qui n'est pas un bouton, et le menu. */
+.evaluation { display: flex; align-items: center; gap: 4px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--wash) } .evaluation button:not(.more) { padding: 4px 12px }
+.evaluation .count-text { min-width: 62px; padding: 0 4px; font-size: 13.500px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; cursor: default }
 .notices { grid-area: notice }
 .backup-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 7px 16px; background: var(--red-soft); color: var(--red); font-size: 14px; font-weight: 500; border-bottom: 1px solid #f7dcd8 }
 .backup-notice button:not(.icon-button) { border-color: #eab5ae; color: var(--red) }
@@ -99,23 +101,43 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 .notice { margin: 0; padding: 9px 16px; background: var(--amber-soft); color: #773603; font-size: 14px }
 
 /* --- barre de gauche --- */
-.sidebar { grid-area: side; overflow-y: auto; padding: 18px 12px; border-right: 1px solid var(--line); background: var(--wash) }
+.sidebar { grid-area: side; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--wash) }
 /* Posée juste après le bord, pour ne pas couvrir la barre de défilement. */
 .resizer { grid-area: side; justify-self: end; z-index: 7; width: 9px; translate: 8px; cursor: col-resize; touch-action: none; user-select: none; outline: none }
 .resizer::before { content: ""; display: block; width: 3px; height: 100%; transition: background-color .12s } .resizer:hover::before, .resizer:active::before, .resizer:focus-visible::before { background: var(--accent) }
+/* Deux onglets de même taille, sur une seule ligne. Un appel peut élargir le sien si la barre est étroite ; sa largeur minimale suffit toujours. */
+.side-tabs { flex: none; display: grid; grid-template-columns: repeat(2, minmax(max-content, 1fr)); padding: 6px 8px 0; border-bottom: 1px solid var(--line-strong) }
+.side-tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 7px 8px 8px; line-height: 21px; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: none; font-size: 14px; font-weight: 600; color: var(--muted) }
+.side-tabs button:hover:not(:disabled) { background: var(--hover); color: var(--ink) } .side-tabs button[aria-selected=true] { border-bottom-color: var(--accent); color: var(--accent-strong) }
+.marks { display: flex; align-items: center; gap: 5px; min-width: 8px; height: 21px; font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums } .marks .live { font-size: 12.500px; color: #14783a }
+#tab-notebooks .marks { display: none }
+.present { display: inline-flex; align-items: center; gap: 4px } .present[data-on=true] .dot { background: var(--green) }
+.calls { display: inline-flex; align-items: center; gap: 1px; padding: 0 6px 0 4px; border-radius: 11px; background: var(--amber); color: #fff; font-weight: 700; animation: call .5s ease-out 2 } @keyframes call { 50% { transform: scale(1.18) } }
+.new-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent) }
+.alerts { flex: none; max-height: 40%; overflow-y: auto; background: var(--amber-soft); border-bottom: 1px solid #f3dcb6 }
+.request { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 12px 8px 20px } .request + .request { border-top: 1px solid #f3dcb6 }
+.who { flex: 1 1 80px; min-width: 0; line-height: 1.3 } .who strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650 } .who small { font-size: 13px; color: #773603 }
+.answers { display: flex; gap: 6px } .answers button:not(.icon-button) { padding: 4px 10px }
+/* « Voir » et « Clore » aux deux bouts de la ligne : pas de clic par erreur. */
+.help-call .who, .help-call .answers { flex: 1 0 100% } .help-call .answers { justify-content: space-between } .close-help { color: var(--red); border-color: #eab5ae } .close-help:hover:not(:disabled) { background: var(--red-soft); border-color: var(--red) }
+/* Demande en cours : l'orange de l'appel, tel que le formateur le voit. */
+.help { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 234px } .help[data-on=true]:not(:disabled) { background: var(--amber-soft); border-color: #eec48d; color: var(--amber) } .help[data-on=true]:hover:not(:disabled) { background: #ffe8c8; border-color: var(--amber) }
+.panel { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 24px }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 8px 8px; font-size: 13.500px; color: var(--muted) }
+.panel-tools { display: flex; gap: 5px; margin: 0 0 12px } .panel-tools button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 7px; font-size: 13px }
+/* Combien de fichiers sont distribués ou en direct en ce moment. */
+.tally { min-width: 20px; padding: 0 5px; border-radius: 9px; background: var(--hover); color: var(--muted); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums } .tally[data-on=true] { background: var(--accent-soft); color: var(--accent-strong) } .tally.live[data-on=true] { background: var(--green-soft); color: var(--green-ink) }
 /* Une section : grand titre et trait sur toute la largeur. Un répertoire : icône et texte ordinaire. */
-.sidebar section { margin-bottom: 22px } .sidebar section:not(.waiting) + section { margin: 0 -12px 22px; padding: 16px 12px 0; border-top: 1px solid var(--line-strong) }
-.sidebar h3 { font-size: 17px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 8px 8px } .sidebar h3 small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted) }
+.archives { margin: 22px -12px 0; padding: 16px 12px 0; border-top: 1px solid var(--line-strong) }
+.sidebar h3 { font-size: 17px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 8px 8px }
 .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; text-align: left }
 .item { display: flex; gap: 8px; align-items: center; width: 100%; border-color: transparent; background: none; padding: 7px 8px; font-size: 14px; font-weight: 450 }
 button.item:hover:not(:disabled), .more:hover:not(:disabled) { background: var(--hover); border-color: transparent }
 .item[aria-current=true] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600 }
-.item small { white-space: nowrap; font-size: 12.500px; font-weight: 400; color: var(--muted) } .item small.bad { color: var(--red) } .item small.live { color: var(--amber) }
+.item small { white-space: nowrap; font-size: 12.500px; font-weight: 400; color: var(--muted) } .item small.bad { color: var(--red) } .item .live { color: #14783a }
 .item small.active { padding: 0 9px; border-radius: 10px; background: #178038; color: #fff; font-weight: 600 }
 .sidebar .row { padding: 6px 8px }
-.section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; min-height: 32px }
-.sidebar .section-head h3 { margin-bottom: 0 }
-.sidebar .new { margin: 4px 8px 2px } .sidebar .import { margin: 0 8px 6px }
+.sidebar .new { margin: 4px 8px 2px }
 .own { display: flex; align-items: center }
 .own .item { min-width: 0; flex: 1 }
 .own .item[data-rename]:not(.folder-name) { flex-wrap: wrap; gap: 0 10px } .own .item[data-rename]:not(.folder-name) :is(.label, .rename) { flex: 1 0 100% }
@@ -127,16 +149,12 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .folder { margin-bottom: 10px }
 .folder-name { font-weight: 500 } .folder-name .icon { flex: none; color: var(--muted) }
 .folder-body { margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--line) }
-.folder-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px }
-.folder-actions button { padding: 3px 10px; font-size: 13px }
 .file { padding-left: 26px; font-size: 13px }
 .caret { flex: none; width: 10px; height: 10px; display: grid; place-items: center; color: var(--muted) }
 .caret::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.600px 1.600px 0; rotate: -45deg; transition: rotate .12s } [aria-expanded=true] > .caret::before { rotate: 45deg; translate: 0 -2px }
-.waiting { background: var(--amber-soft); border: 1px solid #f3dcb6; border-radius: var(--card); padding: 12px 6px }
-.sidebar .waiting h3 { font-size: 15px; color: #773603 }
-.request { display: flex; gap: 6px; align-items: center; padding: 4px 8px }
 .learner { margin-bottom: 8px }
-.learner-name { font-weight: 600 }
+.learner-row { display: flex; align-items: center } .learner-row .item { flex: 1; min-width: 0 } .learner-row .trash { flex: none; padding: 5px }
+.learner-name { flex-wrap: wrap; gap: 0 8px; font-weight: 600 } .learner-name .left { flex-basis: 100%; padding-left: 16px; text-align: left }
 .learner .item:not(.learner-name) { padding-left: 24px }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #aab2c2; flex: none }
 .learner[data-online=true] .dot { background: var(--green) }
@@ -157,6 +175,7 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .checklist { max-height: 45vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius) }
 .checklist label { display: flex; gap: 10px; align-items: center; padding: 8px 12px; cursor: pointer } .checklist label + label { border-top: 1px solid var(--line) } .checklist label:hover { background: var(--wash) }
 .checklist small { color: var(--muted) } .checklist .group { font-weight: 600; background: var(--wash) } .checklist .member { padding-left: 34px }
+.checklist label:has(:disabled) { cursor: default; color: var(--muted) } .checklist p { margin: 0; padding: 8px 12px 8px 34px; border-top: 1px solid var(--line); color: var(--muted) }
 .shortcuts { max-height: 65vh; overflow-y: auto } .shortcuts h3 { font-size: 14px; margin: 16px 0 6px }
 .shortcuts dl { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; margin: 0; font-size: 14px } .shortcuts dt { font: 13px var(--mono); color: var(--accent-strong) } .shortcuts dd { margin: 0 }
 
