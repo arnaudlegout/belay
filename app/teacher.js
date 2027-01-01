@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {drawCreated, logo, sidebarToggle, icon, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
+import {drawCreated, logo, sidebarToggle, sidebarResizer, icon, menu, askName, choose, pickFiles, editInPlace, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Workspace} from './workspace.js'
@@ -901,7 +901,7 @@ export async function startTeacher(app, session, setup) {
       collectButton,
       backupBox(),
       h('button', {className: 'primary', onclick: copy, 'data-invite': invite}, 'Copier le lien d’invitation')),
-    h('div', {className: 'notices'}, backupNotice(), notice), sidebar, workspace.el))
+    h('div', {className: 'notices'}, backupNotice(), notice), sidebar, sidebarResizer(sidebar), workspace.el))
   const first = ordered()[0]
   follow({session, blobs, hashes})
   if (setup) await applyTemplate(setup)

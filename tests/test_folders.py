@@ -70,6 +70,13 @@ with site() as (browser, url):
     assert "secret" not in alice.evaluate("document.body.innerText")
 
     # Le renommage suit chez l'apprenant, et l'état survit au rechargement
+    look = "e => { const t = e.querySelector('.label, .rename'), r = t.getBoundingClientRect(), b = e.getBoundingClientRect(), s = getComputedStyle(t); return [s.fontSize, s.fontWeight, s.fontFamily, r.x, r.y, r.height, b.width, b.height].map(v => +v ? Math.round(v) : v) }"
+    for row in (prof.locator(".folder-name").first, prof.locator(".own .item", has_text="Exercice 10")):  # renommer ne change ni la taille ni la place du texte
+        row.click(); prof.wait_for_timeout(500); row.click(); prof.wait_for_timeout(500); before = row.evaluate(look); row.dblclick()
+        after = prof.locator(".item:has(.rename)").evaluate(look); assert before == after, (before, after)
+        if SHOTS: prof.screenshot(path=f"{SHOTS}/rename-{before[1]}.png")
+        prof.keyboard.press("Escape"); prof.wait_for_timeout(500)
+    step("renommage sur place, sans changement de taille")
     prof.locator(".folder-name").first.dblclick(); prof.locator(".rename").fill("Fondamentaux"); prof.keyboard.press("Enter")
     expect(alice.locator(".folder-name .label")).to_have_text("Fondamentaux")
     ex = lambda t: prof.locator(".own .item", has_text=t)
@@ -82,6 +89,16 @@ with site() as (browser, url):
     prof.locator(".rename").fill("Exercice 1"); prof.keyboard.press("Enter"); expect(prof.locator(".notice")).to_contain_text("déjà pris")
     import_dir(); expect(prof.locator(".notice")).to_contain_text("déjà à jour"); assert ex("Exercice 10").count() == 0
     step("un clic ouvre, double-clic et F2 renomment, Échap annule, réimport après renommage OK")
+    # Largeur de la barre de gauche : glisser, flèches, limites, rechargement, double-clic
+    for p in (prof, alice):
+        width = lambda: p.locator(".sidebar").evaluate("e => e.offsetWidth"); grip = p.locator(".resizer"); assert width() == 310
+        def drag(to): b = grip.bounding_box(); x = b["x"] + 2; p.mouse.move(x, 500); p.mouse.down(); p.mouse.move(x + to - width(), 520, steps=5); p.mouse.up()
+        drag(480); assert width() == 480, width()
+        grip.press("ArrowRight"); assert width() == 500; p.reload(); p.locator(".folder-name").first.wait_for(); assert width() == 500
+        if SHOTS: p.screenshot(path=f"{SHOTS}/wide-{'prof' if p is prof else 'alice'}.png")
+        drag(20); assert width() == 220; drag(1300); assert width() == 816, width()
+        grip.dblclick(); assert width() == 310; p.reload(); p.locator(".folder-name").first.wait_for(); assert width() == 310
+    step("largeur de la barre de gauche OK"); expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000)
     prof.get_by_role("button", name="Voir tous").click()
     expect(prof.locator(".everyone button")).to_have_count(1); act(prof, "Exercice 2", "Voir chez tous")
     expect(cell(prof, 0)).to_contain_text("n = 222", timeout=10_000); expect(prof.locator(".context")).to_contain_text("Copie de Alice")

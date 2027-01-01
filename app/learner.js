@@ -6,7 +6,7 @@ import {Workspace} from './workspace.js'
 import {cellsOf, isText, loadIpynb, makeCell, newId, contentOf, digest, textOf, toIpynb} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, hashOf, notebookPath, pathIn, sizeText} from './files.js'
-import {askName as askTitle, choose, drawCreated, icon, iconButton, lock, logo, sidebarToggle} from './ui.js'
+import {askName as askTitle, choose, drawCreated, icon, iconButton, lock, logo, sidebarToggle, sidebarResizer} from './ui.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 
@@ -390,7 +390,7 @@ export async function startLearner(app, {id, secret, teacher}) {
   for (const n of me.live) await openLive(n)
   app.replaceChildren(h('div', {className: 'layout'},
     h('header', {className: 'top'}, sidebarToggle(), h('span', {className: 'brand'}, logo(), 'Belay'), heading, h('span', {className: 'me', title: 'Le nom que voit votre formateur'}, me.name), state, evaluate, help),
-    sidebar, workspace.el))
+    sidebar, sidebarResizer(sidebar), workspace.el))
   const first = me.notebooks.find(n => !n.archived && !n.evaluation)
   if (first) show('own', first.id)
   else workspace.empty(h('h2', {}, `Bonjour ${me.name}`), h('p', {}, 'Vos notebooks apparaîtront ici dès que le formateur les distribuera.'))

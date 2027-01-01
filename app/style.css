@@ -70,7 +70,7 @@ body:has(.home) { background: var(--wash) }
 }
 
 /* --- cadre d'une formation --- */
-.layout { height: 100dvh; display: grid; grid-template: auto auto 1fr / 310px 1fr; grid-template-areas: "top top" "notice notice" "side work" }
+.layout { height: 100dvh; display: grid; grid-template: auto auto 1fr / min(var(--side, 310px), 60vw) 1fr; grid-template-areas: "top top" "notice notice" "side work" }
 .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-height: 56px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line) }
 .top h1 { font-size: 16px; font-weight: 650; margin: 0; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .top .brand { display: inline-flex; align-items: center; gap: 9px; padding-right: 14px; border-right: 1px solid var(--line); font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); text-decoration: none } .brand .logo { width: 28px; height: 28px }
@@ -80,7 +80,7 @@ body:has(.home) { background: var(--wash) }
 .connection::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #e08a1e; margin-right: 7px }
 .connection[data-on=true]::before { background: var(--green) }
 html.no-sidebar .layout { grid-template-columns: 0 1fr }
-html.no-sidebar .sidebar { display: none }
+html.no-sidebar .sidebar, html.no-sidebar .resizer { display: none }
 html.no-sidebar .cells { max-width: 1600px }
 .top .toggle { position: relative; display: grid; place-items: center; padding: 7px; border-color: transparent; background: none; color: var(--muted) }
 .top .toggle:hover { background: var(--hover); color: var(--ink) }
@@ -100,13 +100,16 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 
 /* --- barre de gauche --- */
 .sidebar { grid-area: side; overflow-y: auto; padding: 18px 12px; border-right: 1px solid var(--line); background: var(--wash) }
+/* Posée juste après le bord, pour ne pas couvrir la barre de défilement. */
+.resizer { grid-area: side; justify-self: end; z-index: 7; width: 9px; translate: 8px; cursor: col-resize; touch-action: none; user-select: none; outline: none }
+.resizer::before { content: ""; display: block; width: 3px; height: 100%; transition: background-color .12s } .resizer:hover::before, .resizer:active::before, .resizer:focus-visible::before { background: var(--accent) }
 /* Une section : grand titre et trait sur toute la largeur. Un répertoire : icône et texte ordinaire. */
 .sidebar section { margin-bottom: 22px } .sidebar section:not(.waiting) + section { margin: 0 -12px 22px; padding: 16px 12px 0; border-top: 1px solid var(--line-strong) }
 .sidebar h3 { font-size: 17px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 8px 8px } .sidebar h3 small { font-size: 13px; font-weight: 400; letter-spacing: 0; color: var(--muted) }
 .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; text-align: left }
 .item { display: flex; gap: 8px; align-items: center; width: 100%; border-color: transparent; background: none; padding: 7px 8px; font-size: 14px; font-weight: 450 }
 button.item:hover:not(:disabled), .more:hover:not(:disabled) { background: var(--hover); border-color: transparent }
-button.item[aria-current=true] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600 }
+.item[aria-current=true] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600 }
 .item small { white-space: nowrap; font-size: 12.500px; font-weight: 400; color: var(--muted) } .item small.bad { color: var(--red) } .item small.live { color: var(--amber) }
 .item small.active { padding: 0 9px; border-radius: 10px; background: #178038; color: #fff; font-weight: 600 }
 .sidebar .row { padding: 6px 8px }
@@ -115,12 +118,14 @@ button.item[aria-current=true] { background: var(--accent-soft); color: var(--ac
 .sidebar .new { margin: 4px 8px 2px } .sidebar .import { margin: 0 8px 6px }
 .own { display: flex; align-items: center }
 .own .item { min-width: 0; flex: 1 }
-.own button.item[data-rename]:not(.folder-name) { flex-wrap: wrap; gap: 0 10px } .own button.item[data-rename]:not(.folder-name) .label { flex: 1 0 100% }
+.own .item[data-rename]:not(.folder-name) { flex-wrap: wrap; gap: 0 10px } .own .item[data-rename]:not(.folder-name) :is(.label, .rename) { flex: 1 0 100% }
 .lock { display: inline-flex; color: var(--muted) }
-.rename { font: inherit; font-size: 14px; flex: 1; min-width: 0; padding: 5px 7px; border: 1px solid var(--accent); border-radius: 8px }
+/* Renommage : même texte au même endroit, entouré d'un cadre qui ne prend pas de place. */
+div.item { border: 1px solid transparent; border-radius: 8px }
+.sidebar input.rename { flex: 1; min-width: 0; height: 1.5em; padding: 0; border: 0; border-radius: 2px; color: var(--ink); box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px var(--accent) }
 .more { border-color: transparent; background: none; padding: 3px 9px; font-weight: 700; color: var(--muted) }
 .folder { margin-bottom: 10px }
-button.folder-name { font-weight: 500 } .folder-name .icon { flex: none; color: var(--muted) }
+.folder-name { font-weight: 500 } .folder-name .icon { flex: none; color: var(--muted) }
 .folder-body { margin-left: 13px; padding-left: 6px; border-left: 1px solid var(--line) }
 .folder-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px }
 .folder-actions button { padding: 3px 10px; font-size: 13px }
@@ -240,6 +245,7 @@ button.folder-name { font-weight: 500 } .folder-name .icon { flex: none; color: 
 
 @media (max-width: 760px) {
   .layout { grid-template: auto auto auto 1fr / 1fr; grid-template-areas: "top" "notice" "side" "work" }
+  .resizer { display: none }
   .sidebar { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line) }
   .workspace { padding: 0 14px 40vh } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
 }

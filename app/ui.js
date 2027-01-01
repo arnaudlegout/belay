@@ -67,7 +67,12 @@ export function editInPlace(button, value, onDone) {
     if (e.key === 'Escape') finish(null)
   })
   input.addEventListener('blur', () => finish(input.value.trim()))
-  button.replaceWith(input)
+  // Seul le nom devient modifiable : la ligne garde sa place, sa taille et ses icônes.
+  const row = h('div')
+  for (const {name, value} of button.attributes) if (name !== 'title') row.setAttribute(name, value)
+  row.append(...button.childNodes)
+  row.querySelector('.label').replaceWith(input)
+  button.replaceWith(row)
   input.focus()
   input.select()
 }
@@ -205,6 +210,44 @@ export const iconButton = (name, label, onclick, className = '') =>
 export const shortcutsButton = () => iconButton('keyboard', 'Raccourcis clavier du notebook (H)', showShortcuts)
 
 const PANEL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="5" width="17" height="14" rx="2"/><path d="M9.500 5v14"/></svg>'
+
+const WIDTH = 'belay:sidebar-width'
+
+/** Bord de la barre latérale, à glisser pour changer sa largeur ; le choix est gardé d'une visite à l'autre. */
+export function sidebarResizer(sidebar) {
+  const root = document.documentElement
+  const apply = width => root.style.setProperty('--side', Math.round(Math.max(220, Math.min(width, innerWidth * .6))) + 'px')
+  const keep = () => (localStorage[WIDTH] = parseInt(root.style.getPropertyValue('--side')))
+  if (localStorage[WIDTH]) root.style.setProperty('--side', Number(localStorage[WIDTH]) + 'px')
+  let from = null // écart entre le pointeur et le bord
+  const stop = () => {
+    if (from !== null) keep()
+    from = null
+  }
+  return h('div', {
+    className: 'resizer', role: 'separator', ariaOrientation: 'vertical', ariaLabel: 'Largeur de la barre de gauche', tabIndex: 0,
+    title: 'Glisser pour changer la largeur, double-cliquer pour la rétablir',
+    onpointerdown: e => {
+      if (e.button) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      from = sidebar.offsetWidth - e.clientX
+    },
+    onpointermove: e => from !== null && apply(from + e.clientX),
+    onpointerup: stop,
+    onpointercancel: stop,
+    ondblclick: () => {
+      root.style.removeProperty('--side')
+      localStorage.removeItem(WIDTH)
+    },
+    onkeydown: e => {
+      const step = {ArrowLeft: -20, ArrowRight: 20}[e.key]
+      if (!step) return
+      e.preventDefault()
+      apply(sidebar.offsetWidth + step)
+      keep()
+    }
+  })
+}
 
 /** Bouton (et Ctrl+B) qui replie la barre latérale ; le choix est gardé d'une visite à l'autre. */
 export function sidebarToggle() {
