@@ -59,7 +59,7 @@ export function setupPage(title, {onCreate, onCancel}) {
   return h('main', {className: 'home'},
     h('h1', {}, title),
     h('p', {className: 'lead'}, 'Choisissez ce que contiendra la formation. Tout est facultatif et pourra être ajouté plus tard.'),
-    step('Répertoire d’exercices', `Ses notebooks et ses données iront dans ${FOLDERS.exercises}. Belay vous demandera ensuite lesquels distribuer.`,
+    step('Répertoire d’exercices', `Ses fichiers iront dans ${FOLDERS.exercises}. Belay vous demandera ensuite lesquels distribuer.`,
       'Importer le répertoire d’exercices…', async () => {
         const picked = await pickFiles({directory: true})
         if (!picked.length) return

@@ -192,7 +192,7 @@ export async function restore({root, name, dir, index}, title) {
     if (bytes) await blobs.put(bytes)
     else lost.push(hash)
   }
-  if (tree) localStorage['belay:files:prof/' + session.id] = tree
+  if (tree) localStorage['belay:files:prof/' + session.id] = tree // sauvegarde faite par une version plus ancienne
   localStorage[MODIFIED + session.id] = index.modified
   localStorage[PREFIX + session.id] = JSON.stringify({...session, title})
   return lost.length
@@ -288,7 +288,7 @@ export function follow({session, blobs, hashes}) {
     const goneDocs = [...erased].filter(name => name in index.docs), goneFiles = index.files.filter(hash => !wanted.has(hash))
     goneDocs.forEach(name => delete index.docs[name])
     index.files = index.files.filter(hash => wanted.has(hash))
-    const content = {modified, session, tree: localStorage['belay:files:prof/' + session.id] ?? null, docs: index.docs, files: index.files}
+    const content = {modified, session, docs: index.docs, files: index.files}
     const text = JSON.stringify(content)
     if (text !== index.text) {
       await write(dir, 'formation.json', JSON.stringify({format: 1, savedAt: Date.now(), ...content}))

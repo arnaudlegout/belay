@@ -34,7 +34,11 @@ FILL = """async ([where, files]) => { const top = await navigator.storage.getDir
     for (const p of parts) d = await d.getDirectoryHandle(p, {create: true})
     const w = await (await d.getFileHandle(name, {create: true})).createWritable(); await w.write(Uint8Array.from(atob(data), c => c.charCodeAt(0))); await w.close() } }"""
 b64 = lambda data: base64.b64encode(data).decode()
-def choose_dir(page, root): page.evaluate(FILL, ["disque", {f.relative_to(root.parent).as_posix(): b64(f.read_bytes()) for f in root.rglob("*") if f.is_file()}])
+EMPTY = """async paths => { const top = await (await navigator.storage.getDirectory()).getDirectoryHandle('disque', {create: true})
+  for (const path of paths) { let d = top; for (const p of path.split('/')) d = await d.getDirectoryHandle(p, {create: true}) } }"""
+def choose_dir(page, root):
+    page.evaluate(FILL, ["disque", {f.relative_to(root.parent).as_posix(): b64(f.read_bytes()) for f in root.rglob("*") if f.is_file()}])
+    page.evaluate(EMPTY, [d.relative_to(root.parent).as_posix() for d in root.rglob("*") if d.is_dir()])
 def choose_text(page, name=None, data=b""): page.evaluate(FILL, ["texte", {name: b64(data)} if name else {}])
 
 def new_page(browser, name, problems):
@@ -70,6 +74,17 @@ def side(page, name):
     """Onglet de la barre de gauche : Notebooks, Apprenants, Mes notebooks, Formateur."""
     page.get_by_role("tab", name=__import__("re").compile(f"^{name}")).click()
 
+def arrived(page, name):
+    """Le fichier est dans la barre de gauche, et son contenu est arrivé."""
+    expect(page.locator(".panel:visible .item", has_text=name).filter(has_not_text="en route")).to_have_count(1, timeout=20_000)
+def save_open(page):
+    """Télécharge le fichier ouvert, par le bouton à côté de son titre."""
+    with page.expect_download() as dl: page.locator(".nb-head").get_by_role("button", name=__import__("re").compile(r"^Télécharger \(")).click()
+    return dl.value.suggested_filename, pathlib.Path(dl.value.path()).read_bytes()
+def fetch_file(page, item):
+    """Un clic sur un fichier sans éditeur le télécharge : (nom, contenu)."""
+    with page.expect_download(timeout=15_000) as dl: item.click()
+    return dl.value.suggested_filename, pathlib.Path(dl.value.path()).read_bytes()
 def cell(page, i): return page.locator(".cells .cell").nth(i)
 def run(page, i): cell(page, i).locator(".run").click()
 def done(page, i, timeout=60_000):

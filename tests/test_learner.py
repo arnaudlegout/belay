@@ -10,7 +10,7 @@ write("Exo 1.ipynb", notebook(("code", "print('exo')"))); write("data/v.bin", DA
 def join(p, prof):
     p.goto(prof.locator("[data-invite]").get_attribute("data-invite")); p.get_by_label("Votre prénom").fill("Alice"); p.get_by_role("button", name="Entrer").click()
     prof.get_by_role("button", name="Accepter").click(timeout=45_000); expect(p.locator(".connection")).to_have_text("Relié au formateur", timeout=15_000)
-MINE, HIS = "Télécharger mes notebooks…", "Télécharger les notebooks du formateur…"
+MINE, HIS = "Télécharger mes fichiers…", "Télécharger les fichiers du formateur…"
 def fetch(p, label, choose=lambda: None):
     p.get_by_role("button", name=label, exact=True).click(); p.locator(".checklist").wait_for(); choose()
     with p.expect_download() as dl: p.locator("dialog").get_by_role("button", name="Télécharger", exact=True).click()
@@ -26,14 +26,14 @@ with site() as (browser, url):
     alice = new_page(browser, "Alice", problems); join(alice, prof)
     folder = lambda name: alice.locator(".folder", has=alice.locator(".folder-name .label", has_text=__import__("re").compile(f"^{name}$")))
     labels = lambda name: folder(name).locator(".folder-body .label")
-    new = alice.get_by_role("button", name="Ajouter", exact=True); alice.locator(".item.file:enabled", has_text="v.bin").wait_for(timeout=20_000)
+    new = alice.get_by_role("button", name="Ajouter", exact=True); side(alice, "Mes notebooks"); arrived(alice, "v.bin")
     expect(new).to_have_count(1)
     def create(title=None):
         new.click(); alice.get_by_role("menuitem", name="Nouveau notebook…").click()
         if title: alice.locator("dialog input").first.fill(title)
         alice.get_by_role("button", name="Créer", exact=True).click(); alice.locator("dialog").wait_for(state="detached")
     create(); expect(alice.locator(".nb-head h2")).to_have_text("Notebook 1"); create("mes essais"); create("Mes essais")
-    expect(labels("EspaceFormation")).to_have_text(["mon_notebook", "Notebook 1", "mes essais", "Mes essais (2)"])
+    expect(labels("EspaceFormation")).to_have_text(["mes essais", "Mes essais (2)", "mon_notebook", "Notebook 1"])
     cell(alice, 0).locator(".cm-content").click(); alice.keyboard.type("open('créé.txt', 'w').write('x'); print('fait')"); run(alice, 0); done(alice, 0)
     mine = prof.locator(".learner .item", has_text="Mes essais (2)"); expect(mine.locator(".active")).to_have_text("actif", timeout=8_000)
     side(prof, "Apprenants"); mine.click(); side(prof, "Notebooks"); expect(cell(prof, 0)).to_contain_text("créé.txt", timeout=8_000); step("notebooks créés dans EspaceFormation, visibles du formateur")

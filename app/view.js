@@ -7,6 +7,7 @@ import {renderOutput} from './outputs.js'
 import {icon} from './ui.js'
 import {codeAssistant} from './complete.js'
 import * as formatter from './format.js'
+import {csvColumns, isCsv} from './csv.js'
 
 // Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
 let clipboard = null
@@ -263,8 +264,8 @@ export class ScriptView {
 
 /** Fichier texte simple, partagé et enregistré au fil de la frappe. Même apparence que les cellules de code et les fichiers Python. */
 export class TextView {
-  constructor(doc, {awareness, readOnly = false, onFocus}) {
-    const text = textOf(doc)
+  constructor(doc, {title, awareness, readOnly = false, onFocus}) {
+    const text = textOf(doc), csv = isCsv(title)
     const main = h('div', {className: 'editor'}), cell = h('section', {className: 'cell'}, main)
     cell.dataset.type = 'text'
     this.el = h('div', {className: 'text-file file-view'}, cell)
@@ -273,8 +274,8 @@ export class TextView {
       state: EditorState.create({
         doc: text.toString(),
         extensions: [
-          Prec.highest(keymap.of(yUndoManagerKeymap)), basicSetup, EditorView.lineWrapping,
-          EditorView.contentAttributes.of({'aria-label': 'Contenu du fichier', spellcheck: 'true'}),
+          Prec.highest(keymap.of(yUndoManagerKeymap)), basicSetup, csv ? csvColumns : EditorView.lineWrapping, // une ligne de tableau ne se replie pas
+          EditorView.contentAttributes.of({'aria-label': 'Contenu du fichier', spellcheck: String(!csv)}),
           EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
           yCollab(text, awareness ?? null, {undoManager: new Y.UndoManager(text)})
         ]

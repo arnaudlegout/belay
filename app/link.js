@@ -4,6 +4,7 @@ import {Y, joinRoom, getRelaySockets, Awareness, encodeAwarenessUpdate, applyAwa
 
 const APP_ID = 'belay-notebooks/v1'
 const REMOTE = Symbol('remote')
+const MAX_SENDING = 16
 
 /** L'échec d'un relais isolé est normal : seul compte le fait qu'il n'en reste aucun. */
 export const relaysDown = () => !Object.values(getRelaySockets()).some(s => s.readyState === WebSocket.OPEN)
@@ -28,10 +29,21 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   const shared = new Map() // clé -> document partagé
 
   const warn = e => console.warn('belay link', e)
+  // Trystero abandonne des messages quand trop arrivent à la fois chez un pair : on en garde peu en route, les autres attendent leur tour.
+  const queue = []
+  let sending = 0
+  const myTurn = async () => {
+    if (sending >= MAX_SENDING) await new Promise(resolve => queue.push(resolve))
+    else sending++
+  }
+  const done = () => (queue.length ? queue.shift()() : sending--)
   /** Seul passage vers le réseau : ceux qui n'ont pas été acceptés sont écartés. */
   async function send(action, data, target, options) {
+    if (![target].flat().some(allowed)) return
+    if (action !== file) await myTurn()
     const to = [target].flat().filter(allowed)
     if (to.length) await action.send(data, {...options, target: to}).catch(warn)
+    if (action !== file) done()
   }
   const sendControl = (msg, target) => send(control, msg, target)
   const sendSync = (key, kind, bytes, target) => send(sync, bytes, target, {metadata: {key, kind}})
@@ -39,8 +51,13 @@ export function openLink({session, secret, identity, passive, relays, turn, acce
   room.onUserJoin(({userId}) => accept(userId) && onJoin(userId), {replay: true})
   room.onUserLeave(({userId}) => accept(userId) && onLeave(userId))
   room.onError(onError)
-  control.onMessage((msg, {userId}) => accept(userId) && onControl(msg, userId))
-  file.onMessage((data, {userId, metadata}) => accept(userId) && onFile?.(data instanceof ArrayBuffer ? data : new Uint8Array(data).slice().buffer, metadata?.hash, userId))
+  // Rien n'est rendu à Trystero : il attendrait la fin du traitement, et refuserait les messages suivants.
+  control.onMessage((msg, {userId}) => {
+    if (accept(userId)) onControl(msg, userId)
+  })
+  file.onMessage((data, {userId, metadata}) => {
+    if (accept(userId)) onFile?.(data instanceof ArrayBuffer ? data : new Uint8Array(data).slice().buffer, metadata?.hash, userId)
+  })
   sync.onMessage((data, {userId, metadata}) => {
     const s = shared.get(metadata?.key)
     if (!s || !s.peers().includes(userId)) return

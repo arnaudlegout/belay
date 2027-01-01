@@ -117,6 +117,16 @@ function dialog(title, submit, content, read) {
   })
 }
 
+/** Un gros fichier : 'open', 'download', ou null si annulé. */
+export function askLarge(name, size) {
+  let answer = null
+  const pick = value => () => (answer = value)
+  const buttons = document.createDocumentFragment()
+  buttons.append(h('button', {onclick: pick('download')}, 'Télécharger'), h('button', {className: 'primary', autofocus: true, onclick: pick('open')}, 'Ouvrir dans l’éditeur'))
+  return dialog(`« ${name} » est un grand fichier`, buttons,
+    h('p', {}, `Il fait ${sizeText(size)}. Vous pouvez l’ouvrir dans l’éditeur, mais cela risque d’être lent, ou le télécharger pour le regarder en dehors de Belay.`), () => answer)
+}
+
 /** Demande un nom ; null si annulé. */
 export function askName(title, value = '', submit = 'Enregistrer') {
   const input = h('input', {value, required: true, maxLength: 120, pattern: '.*\\S.*', ariaLabel: title, autofocus: true})
@@ -168,11 +178,9 @@ export function renameOnClick(sidebar, rename) {
   }
 }
 
-/** Liste à cocher. items : [{id, label, hint, checked, group, brings}], ceux d'un même group (répertoire) à la suite ; brings : id cochés en même temps que lui ; locked : coché et figé, pour information, absent du résultat ; empty : texte d'un répertoire sans rien à cocher ; needed : il faut cocher quelque chose ; rend l'ensemble des id cochés, ou null si annulé. */
+/** Liste à cocher. items : [{id, label, hint, checked, group}], ceux d'un même group (répertoire) à la suite ; locked : coché et figé, pour information, absent du résultat ; empty : texte d'un répertoire sans rien à cocher ; needed : il faut cocher quelque chose ; rend l'ensemble des id cochés, ou null si annulé. */
 export function choose(title, submit, explanation, items, {needed = false} = {}) {
-  const boxes = items.map(i => h('input', {type: 'checkbox', checked: i.checked || i.locked, disabled: i.locked, value: i.id, onchange: e => {
-    if (e.target.checked) for (const b of boxes) if (i.brings?.includes(b.value)) b.checked = true
-  }}))
+  const boxes = items.map(i => h('input', {type: 'checkbox', checked: i.checked || i.locked, disabled: i.locked, value: i.id}))
   const free = boxes.filter((_, k) => !items[k].locked && !items[k].empty)
   const send = h('button', {className: 'primary'}, submit)
   const count = h('small', {})
@@ -220,8 +228,9 @@ const picker = (open, options) => open(options).catch(e => (e.name === 'AbortErr
 async function pickDirectory() {
   const root = await picker(o => showDirectoryPicker(o), {id: 'exercices', mode: 'read'})
   if (!root) return []
-  const files = []
+  const files = [], folders = files.folders = [] // répertoires rencontrés, même vides
   const walk = async (dir, path) => {
+    folders.push(path.slice(0, -1))
     for await (const entry of dir.values()) {
       if (HIDDEN.test(entry.name)) continue
       if (entry.kind === 'directory') await walk(entry, `${path}${entry.name}/`)

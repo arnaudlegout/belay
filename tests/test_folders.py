@@ -9,20 +9,20 @@ def write(rel, text):
     f = root / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(notebook(("code", text)))
 for i in (1, 2, 10): write(f"Exercice {i}.ipynb", f"n = {i}")
 write("Corrigé.ipynb", "secret = 42"); write("bonus/Extra.ipynb", "e = 1"); write(".ipynb_checkpoints/Vieux.ipynb", "x")
-(root / "ventes.csv").write_text("a,b")
+(root / "ventes.xlsx").write_bytes(b"PK\0")
 
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); create_session(prof, url)
-    items = lambda p: [t.strip() for t in p.locator(".folder .item:not(.folder-name):not(.file):not([data-focus^='data/']) .label").all_inner_texts()]
+    items = lambda p: [t.strip() for t in p.locator(".folder .item:not(.folder-name) .label").all_inner_texts()]
     names = lambda p: p.locator(".folder-name .label").all_inner_texts()
     folder = lambda n: prof.locator(".folder", has=prof.locator(".folder-name .label", has_text=__import__("re").compile(f"^{n}$")))
     def import_dir():
         choose_dir(prof, root)
         prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
     import_dir()
-    expect(prof.locator(".notice")).to_contain_text("5 notebooks ajoutés", timeout=10_000)
+    expect(prof.locator(".notice")).to_contain_text("6 fichiers ajoutés", timeout=10_000)
     step(f"{names(prof)} {items(prof)} | {prof.locator('.notice').inner_text()}")
-    assert names(prof) == ["Jour 1", "Jour 1/bonus"] and items(prof) == ["Corrigé", "Exercice 1", "Exercice 2", "Exercice 10", "Extra"], items(prof)
+    assert names(prof) == ["Jour 1", "Jour 1/bonus"] and items(prof) == ["Corrigé", "Exercice 1", "Exercice 2", "Exercice 10", "ventes.xlsx", "Extra"], items(prof)
 
     # Renommer, puis réimporter : même répertoire, seul le fichier changé est remplacé
     act(prof, "Jour 1", "Renommer (F2)")
@@ -53,7 +53,7 @@ with site() as (browser, url):
     prof.get_by_role("button", name="Accepter").click(timeout=45_000)
     alice.locator(".item", has_text="Exercice 10").wait_for(timeout=10_000); alice.wait_for_timeout(500)
     step(f"chez Alice : {names(alice)} {items(alice)}")
-    assert names(alice) == ["Bases"] and items(alice) == ["Exercice 1", "Exercice 2", "Exercice 10"]
+    assert names(alice) == ["Bases"] and items(alice) == ["Exercice 1", "Exercice 2", "Exercice 10", "ventes.xlsx"]
 
     # Montrer un répertoire en direct, sauf le corrigé : une case par répertoire, rien de coché au départ
     prof.get_by_role("button", name="En direct, rien en direct").click(); assert prof.locator(".checklist input:checked").count() == 0
@@ -67,13 +67,13 @@ with site() as (browser, url):
     for b, on in zip(boxes.all(), start): b.set_checked(on)
     assert every.evaluate("e => e.indeterminate"); step("tout sélectionner, tout désélectionner OK")
     prof.get_by_role("button", name="Appliquer").click()
-    tally = prof.locator(".panel-tools .tally"); expect(tally).to_have_text(["4", "3"]); prof.get_by_role("button", name="Distribuer, 4 fichiers distribués dont 1 de données").click(); assert prof.locator(".checklist label", has_text="Corrigé").locator("small").inner_text() == "réservé"
+    tally = prof.locator(".panel-tools .tally"); expect(tally).to_have_text(["4", "4"]); prof.get_by_role("button", name="Distribuer, 4 fichiers distribués").click(); assert prof.locator(".checklist label", has_text="Corrigé").locator("small").inner_text() == "réservé"
     # Ce qui est déjà distribué reste dans la liste, figé
     sent = prof.locator(".checklist label", has_text="Exercice 10"); assert sent.locator("small").inner_text() == "distribué, à jour" and sent.locator("input").is_checked() and sent.locator("input").is_disabled()
     assert not prof.locator(".checklist input:checked:enabled").count() and prof.get_by_role("button", name="Envoyer").is_disabled()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/distribute.png")
     prof.get_by_role("button", name="Annuler").click()
-    expect(alice.locator("#panel-live .item")).to_have_count(3)
+    expect(alice.locator("#panel-live .item")).to_have_count(4)
     assert "secret" not in alice.evaluate("document.body.innerText")
 
     # Le renommage suit chez l'apprenant, et l'état survit au rechargement
@@ -90,7 +90,7 @@ with site() as (browser, url):
     ex("Exercice 10").click(); expect(prof.locator(".nb-head h2")).to_have_text("Exercice 10"); assert prof.locator(".rename").count() == 0
     prof.wait_for_timeout(500)
     ex("Exercice 10").dblclick(); prof.locator(".rename").fill("Synthèse"); prof.keyboard.press("Enter")
-    expect(tally).to_have_text(["4", "3"]); expect(prof.locator(".nb-head h2")).to_have_text("Synthèse"); expect(alice.locator(".folder .item", has_text="Synthèse")).to_have_count(1)
+    expect(tally).to_have_text(["4", "4"]); expect(prof.locator(".nb-head h2")).to_have_text("Synthèse"); expect(alice.locator(".folder .item", has_text="Synthèse")).to_have_count(1)
     ex("Synthèse").click(); prof.wait_for_timeout(500); prof.keyboard.press("F2"); prof.locator(".rename").fill("raté"); prof.keyboard.press("Escape")
     ex("Synthèse").wait_for(); prof.wait_for_timeout(500); prof.keyboard.press("F2") if ex("Synthèse").evaluate("e => (e.focus(), 1)") else None
     prof.locator(".rename").fill("Exercice 1"); prof.keyboard.press("Enter"); expect(prof.locator(".notice")).to_contain_text("déjà pris")

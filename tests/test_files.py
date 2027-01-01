@@ -1,4 +1,4 @@
-"""Données, système de fichiers de Python, commandes « ! » et input()."""
+"""Fichiers, système de fichiers de Python, commandes « ! » et input()."""
 import os, tempfile
 from common import *
 SHOTS = os.environ.get("SHOTS")
@@ -9,24 +9,24 @@ CELLS = ["import pandas as pd; pd.read_csv('data/ventes.csv').shape", "!ls", "!c
          "pd.DataFrame({'z': [1, 2]}).to_csv('resultat.csv', index=False)", "f = !ls *.csv\nprint(f, open('../Cours/resultat.csv').read().split())", "!foo", "import outils; outils.v",
          "import getpass; len(getpass.getpass())", "input('attente')"]
 write("TP.ipynb", notebook(*[("code", c) for c in CELLS])); write("Autre.ipynb", notebook(("code", "!ls\n!head -n 1 resultat.csv")))
-write("data/ventes.csv", b"a,b\n1,2\n3,4\n"); write("outils.py", b"v = 'module'"); write("data/gros.bin", os.urandom(3_000_000)); write("solution.csv", b"secret")
+write("data/ventes.csv", b"a,b\n1,2\n3,4\n"); write("outils.py", b"v = 'module'"); write("data/gros.bin", os.urandom(3_000_000)); write("solution.csv", b"secret"); (root / "images").mkdir(); (root / "images/brut").mkdir(); write("binaires/seul.bin", b"\0")
 
 with site() as (browser, url):
     prof = new_page(browser, "prof", problems); create_session(prof, url)
     choose_dir(prof, root)
     prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click()
-    expect(prof.locator(".notice")).to_contain_text("2 notebooks ajoutés ; 1 fichier Python ajouté ; 3 fichiers de données ajoutés", timeout=10_000)
-    assert prof.locator(".folder-name").count() == 1
+    expect(prof.locator(".notice")).to_contain_text("7 fichiers ajoutés", timeout=10_000)
+    top = root.name; got = prof.locator(".folder-name .label").all_inner_texts(); assert got == [top, top + "/binaires", top + "/data", top + "/images", top + "/images/brut"], got  # tous, même vides ou sans texte
     prof.get_by_role("button", name="Distribuer, rien de distribué").click(); box = lambda t: prof.locator(".checklist label", has_text=t).locator("input"); send = prof.get_by_role("button", name="Envoyer")
     assert prof.locator(".checklist input:checked").count() == 0 and send.is_disabled()  # rien n'est coché d'avance
-    box("TP").check(); assert box("ventes").is_checked() and box("outils").is_checked() and not box("Autre").is_checked()  # un notebook part avec ses données
-    prof.get_by_label("Tout sélectionner").check(); box("solution.csv").uncheck(); expect(prof.locator(".check-all small")).to_have_text("5 sur 6")
-    prof.get_by_role("button", name="Envoyer").click(); prof.get_by_role("button", name="Distribuer, 5 fichiers distribués dont 2 de données", exact=True).wait_for()
+    box("TP").check(); assert prof.locator(".checklist input:checked").count() == 1, prof.locator(".checklist label:has(:checked)").all_inner_texts()  # cocher un fichier n'en coche aucun autre
+    prof.get_by_label("Tout sélectionner").check(); box("solution.csv").uncheck(); box("seul.bin").uncheck(); expect(prof.locator(".check-all small")).to_have_text("5 sur 7")
+    prof.get_by_role("button", name="Envoyer").click(); prof.get_by_role("button", name="Distribuer, 5 fichiers distribués", exact=True).wait_for()
     alice = new_page(browser, "Alice", problems)
     alice.goto(prof.locator("[data-invite]").get_attribute("data-invite"))
     alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click()
     prof.get_by_role("button", name="Accepter").click(timeout=45_000)
-    alice.locator(".item.file:enabled", has_text="gros.bin").wait_for(timeout=20_000); alice.locator(".item.file:enabled", has_text="ventes").wait_for()
+    side(alice, "Mes notebooks"); arrived(alice, "gros.bin"); alice.locator(".item", has_text="ventes").wait_for()
     assert alice.locator(".item", has_text="solution").count() == 0
     step("données reçues par Alice, fichier réservé absent")
     alice.locator(".item", has_text="TP").click()

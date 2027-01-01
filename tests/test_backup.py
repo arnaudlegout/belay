@@ -9,7 +9,8 @@ LIST = """async () => { const out = {}; const walk = async (d, path) => { for aw
 WIPE = """async () => { localStorage.clear(); for (const d of await indexedDB.databases()) await new Promise((ok, ko) => { const r = indexedDB.deleteDatabase(d.name); r.onsuccess = ok; r.onerror = r.onblocked = () => ko(d.name) }) }"""
 tmp = tempfile.TemporaryDirectory(); root = pathlib.Path(tmp.name) / "Mes exos"
 def write(rel, data): f = root / rel; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(data)
-write("Exo 1.ipynb", notebook(("code", "import pandas as pd; pd.read_csv('data/v.csv').shape"))); write("data/v.csv", b"a,b\n1,2\n")
+write("Exo 1.ipynb", notebook(("code", "import pandas as pd; len(open('data/b.bin', 'rb').read()) == 2 and pd.read_csv('data/v.csv').shape"))); write("data/v.csv", b"\xef\xbb\xbfa,b\n1,2\n"); write("data/b.bin", b"\0\1")
+
 def save_now(p):  # comme lorsqu'on change d'onglet ; seule la première sauvegarde attend les 10 secondes
     p.evaluate("() => { Object.defineProperty(document, 'hidden', {get: () => true, configurable: true}); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden }"); p.wait_for_timeout(1500)
 with site() as (browser, url):
@@ -86,7 +87,7 @@ with site() as (browser, url):
     versions = prof.locator(".versions span"); assert versions.first.inner_text() == "Navigateur : absente"; saved = versions.last.inner_text().removeprefix("Sauvegarde : "); assert "2" in saved
     if SHOTS: prof.screenshot(path=f"{SHOTS}/backup-restore.png")
     prof.locator(".sessions a").click(); prof.locator("[data-invite]").wait_for(timeout=15_000); assert prof.url == page_url
-    assert prof.locator(".folder-name .label").all_inner_texts() == ["EspaceProf", "EspaceFormation", "Exos"]; expect(prof.locator(".evaluation .count-text")).to_have_text("1 sur 1")
+    assert prof.locator(".folder-name .label").all_inner_texts() == ["EspaceProf", "EspaceFormation", "Exos", "Exos/data"]; expect(prof.locator(".evaluation .count-text")).to_have_text("1 sur 1")
     prof.locator(".own .item", has_text="notebook_prof").click(); expect(cell(prof, 0).locator(".outputs")).to_contain_text("sortie gardée")
     prof.locator(".own .item", has_text="Exo 1").click(); run(prof, 0); done(prof, 0); assert "(1, 2)" in cell(prof, 0).locator(".outputs").inner_text()
     step("navigateur vidé, formation reprise : répertoires, sorties, données")

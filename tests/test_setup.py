@@ -36,16 +36,16 @@ with site() as (browser, url):
     prof.locator(".checklist label", has_text="corrigé").locator("input").uncheck(timeout=15_000)
     print("proposés :", prof.locator(".checklist .label").all_inner_texts()); prof.get_by_role("button", name="Envoyer").click()
     folders = prof.locator(".folder-name .label").all_inner_texts(); print("répertoires :", folders)
-    assert folders == ["EspaceProf", "EspaceFormation", "Exos", "Exos/avancé"]
+    assert folders == ["EspaceProf", "EspaceFormation", "Exos", "Exos/avancé", "Exos/data"]
     page_url = prof.url
     prof.get_by_role("button", name="Tout exécuter").click(); done(prof, 1, 60_000); print(cell(prof, 1).locator(".outputs").inner_text())
     assert prof.locator(".nb-head h2").inner_text() == "notebook_prof"
     if SHOTS: prof.screenshot(path=f"{SHOTS}/setup.png")
     alice, bob = join(browser, prof, "Alice"), join(browser, prof, "Bob/x"); badge = prof.locator(".evaluation .count-text"); expect(badge).to_have_text("0 sur 2")
     assert alice.locator(".nb-head h2").inner_text() != "Questions Elara.txt" and alice.locator(".sidebar", has_text="Questions Elara").count() == 0
-    assert alice.locator(".folder-name .label").all_inner_texts() == ["EspaceFormation", "Exos", "Exos/avancé"]
-    assert prof.locator(".own .item", has_text="Exemples").locator("small").inner_text() == "distribué, une copie chacun"
-    for p in (alice, bob): expect(p.locator(".folder", has=p.locator(".folder-name", has_text="EspaceFormation")).locator(".folder-body .label")).to_have_text(["mon_notebook", "Exemples"])
+    assert alice.locator(".folder-name .label").all_inner_texts() == ["EspaceFormation", "Exos", "Exos/avancé", "Exos/data"]
+    assert prof.locator("#panel-notebooks .own .item", has_text="Exemples").locator("small").inner_text() == "distribué, une copie chacun"
+    for p in (alice, bob): expect(p.locator(".folder", has=p.locator(".folder-name", has_text="EspaceFormation")).locator(".folder-body .label")).to_have_text(["Exemples", "mon_notebook"])
     alice.locator(".item", has_text="Exemples").click(); run(alice, 0); done(alice, 0); assert "42" in cell(alice, 0).locator(".outputs").inner_text()
     alice.locator(".item", has_text="Exo 1").wait_for(); assert alice.locator(".item", has_text="corrigé").count() == 0
     alice.locator(".item", has_text="Exo 1").click(); run(alice, 0); done(alice, 0, 60_000); assert "(1, 2)" in cell(alice, 0).locator(".outputs").inner_text()
@@ -74,13 +74,13 @@ with site() as (browser, url):
     z = zipfile.ZipFile(dl.value.path()); assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Vite" in z.read("Bob-x_évaluation.txt").decode()
     # Remplacer, puis supprimer le fichier : le travail d'Alice reste dans ses archives
     choose_text(prof, "v2.txt", b"Nouvelle question :"); act(prof, "évaluation", "Remplacer le fichier…"); expect(badge).to_have_text("0 sur 2")
-    alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); old = alice.locator(".item", has_text="Questions Elara.txt (retiré)"); old.click(timeout=45_000)
+    alice.goto(prof.locator("[data-invite]").get_attribute("data-invite")); old = alice.locator(".item", has_text="Questions Elara (retiré).txt"); old.click(timeout=45_000)
     expect(alice.locator(".text-file")).to_contain_text("Très bien, été 😀"); alice.get_by_role("button", name="Évaluer la formation").click(); expect(alice.locator(".text-file")).to_contain_text("Nouvelle question")
     act(prof, "évaluation", "Supprimer…"); expect(alice.get_by_role("button", name="Évaluer la formation")).to_be_hidden(timeout=8_000); expect(prof.get_by_role("button", name="Voir les évaluations")).to_be_hidden()
     step("évaluation remplacée puis supprimée, réponses gardées dans les archives")
     # Même nom : on ouvre l'existante
     prof.goto(url); prof.get_by_label("Nom de la formation").fill("  data  2027 "); prof.get_by_role("button", name="Créer une formation vide").click()
-    prof.locator("[data-invite]").wait_for(); assert prof.url == page_url, prof.url; assert prof.locator(".folder-name").count() == 4
+    prof.locator("[data-invite]").wait_for(); assert prof.url == page_url, prof.url; assert prof.locator(".folder-name").count() == 5
     # Suppression, puis recréation sous le même nom
     prof.goto(url); expect(prof.locator(".sessions li")).to_have_count(1); prof.get_by_role("button", name="Supprimer Data 2027").click()
     expect(prof.locator(".sessions li")).to_have_count(0); prof.wait_for_timeout(500)

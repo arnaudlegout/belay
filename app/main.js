@@ -96,7 +96,7 @@ function useChrome() {
 const to = (name, href) => h('a', {href, target: '_blank', rel: 'noopener'}, name)
 
 /** L'auteur et ses activités, en une ligne discrète. */
-const author = () => h('p', {className: 'author'}, 'Belay est créé par ', to('Arnaud Legout', 'https://arnaudlegout.fr/'), '. Découvrez ses ',
+const author = () => h('p', {className: 'author'}, 'Belay est créé par ', to('Arnaud Legout', 'https://arnaudlegout.fr/'), ', avec l’aide de Claude Opus. Découvrez ses ',
   to('formations Python et data science', 'https://arnaudlegout.fr/formation/'), ' et son activité de ', to('conseil en data science', 'https://arnaudlegout.fr/consulting/'), '.')
 
 /** Les projets libres sur lesquels Belay est construit. */

@@ -10,6 +10,12 @@ export function h(tag, props = {}, ...children) {
   return el
 }
 
+/** Rend une fonction qui regroupe les appels rapprochés en un seul, peu après. */
+export function soon(action, delay = 100) {
+  let timer = null
+  return () => (timer ??= setTimeout(() => ((timer = null), action()), delay))
+}
+
 export function download(name, text, type = 'application/json') {
   const url = URL.createObjectURL(new Blob([text], {type}))
   h('a', {href: url, download: name}).click()

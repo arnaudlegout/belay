@@ -5,6 +5,7 @@
 import {Y, IndexeddbPersistence} from '../vendor/belay-vendor.js'
 
 const PREFIX = 'belay:pending:'
+const MAX_NOTED = 300_000 // octets : plus gros, c'est un import, déjà confié à IndexedDB ; le noter remplirait localStorage
 const WINDOW = 5000 // ms : bien plus que le temps d'écriture d'IndexedDB
 /** Documents ouverts, par nom. */
 export const opened = new Map()
@@ -23,7 +24,7 @@ function encode(bytes) {
 
 function flush() {
   for (const [name, list] of recent) {
-    const updates = fresh(list).map(u => u.update)
+    const updates = fresh(list).map(u => u.update).filter(u => u.length < MAX_NOTED)
     if (!updates.length) continue
     try {
       localStorage[PREFIX + name] = encode(Y.mergeUpdates(updates))

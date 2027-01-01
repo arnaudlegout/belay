@@ -16,7 +16,7 @@ with site() as (browser, url):
     invite = prof.locator("[data-invite]").get_attribute("data-invite")
     alice.goto(invite); alice.get_by_label("Votre prénom").fill("Alice"); alice.get_by_role("button", name="Entrer").click()
     prof.get_by_role("button", name="Accepter").click(timeout=45_000)
-    item = alice.locator(".item", has_text="Cours"); expect(alice.get_by_role("tab", name="Formateur, un notebook en direct")).to_be_visible(timeout=15_000); side(alice, "Formateur"); item.wait_for(timeout=15_000); expect(item.locator("small")).to_have_text("en direct")
+    item = alice.locator(".item", has_text="Cours"); expect(alice.get_by_role("tab", name="Formateur, un fichier en direct")).to_be_visible(timeout=15_000); side(alice, "Formateur"); item.wait_for(timeout=15_000); expect(item.locator("small")).to_have_text("en direct")
     def type_at_end(i, text): cell(prof, i).locator(".cm-content").click(); prof.keyboard.press("Control+End"); prof.keyboard.type(text)
     type_at_end(1, "  # tapé en direct"); prof.wait_for_timeout(1000)  # Alice n'a même pas ouvert le notebook
     prof_url = prof.url; prof.goto("about:blank")
