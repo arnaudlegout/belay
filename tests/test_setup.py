@@ -70,6 +70,7 @@ with site() as (browser, url):
     print(dl.value.suggested_filename, z.namelist(), "|", prof.locator(".notice").inner_text())
     assert z.namelist() == ["Alice_évaluation.txt"] and "pas encore remplie : Bob/x" in prof.locator(".notice").inner_text() and "Très bien, été 😀" in z.read("Alice_évaluation.txt").decode()
     assert "Le plus réussi :\r\n" in z.read("Alice_évaluation.txt").decode()
+    expect(bob.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000)  # the trainer has just reloaded: what is written before only arrives when Bob reopens the page
     bob.get_by_role("button", name="Évaluer la formation").click(); bob.locator(".text-file .cm-content").click(); bob.keyboard.insert_text("Vite"); bob.close(); expect(badge).to_have_text("2 sur 2"); expect(badge).to_have_attribute("title", "Évaluation remplie (2)\n• Alice\n• Bob/x")  # closed right away
     with prof.expect_download() as dl: prof.get_by_role("button", name="Voir les évaluations").click()
     z = zipfile.ZipFile(dl.value.path()); assert z.namelist() == ["Alice_évaluation.txt", "Bob-x_évaluation.txt"] and "Vite" in z.read("Bob-x_évaluation.txt").decode()
