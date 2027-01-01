@@ -30,7 +30,7 @@ a.double(1)
 """
 with site() as (browser, url):
     p = new_page(browser, "prof", problems); create_session(p, url); kb = p.keyboard
-    editor = p.locator(".script .cm-content"); out = p.locator(".script .outputs"); cell_ = p.locator(".script .cell")
+    editor = p.locator(".script .cm-content"); cell_ = p.locator(".script .cell")
     def add(kind, name=None):
         p.get_by_role("button", name="Ajouter", exact=True).click(); p.get_by_role("menuitem", name=f"Nouveau {kind}…").click()
         if name: p.locator("dialog input").fill(name)
@@ -40,12 +40,11 @@ with site() as (browser, url):
     def put(code): editor.click(); kb.press("Control+a"); kb.press("Delete"); kb.insert_text(code); kb.press("Escape")
     def go(name): p.locator(".item .label").get_by_text(name, exact=True).click(); opened(name)
     def execute(press=None):
-        press() if press else p.get_by_role("button", name="Exécuter", exact=True).click()
-        p.wait_for_timeout(150); expect(p.locator(".kernel")).to_have_attribute("data-status", "idle", timeout=90_000); return out.inner_text().strip()
+        return play(p, press)
 
     add("fichier Python", "a"); opened("a.py")
     # Fichier vide : un clic n'importe où dans le cadre place le curseur sur la première ligne
-    look = lambda sel: p.evaluate("""s => { const e = document.querySelector(s + ' .editor'), c = e.querySelector('.cm-content'), g = e.querySelector('.cm-gutters'), b = e.getBoundingClientRect(), v = (x, ...k) => k.map(n => getComputedStyle(x)[n]); return [b.right, v(e, 'backgroundColor', 'borderColor', 'borderRadius', 'boxShadow'), v(c, 'fontFamily', 'fontSize', 'lineHeight', 'minHeight'), v(g, 'display', 'color')] }""", sel)
+    look = lambda sel: p.evaluate("""s => { const e = document.querySelector(s + ' .editor'), c = e.querySelector('.cm-content'), g = e.querySelector('.cm-gutters'), b = e.getBoundingClientRect(), v = (x, ...k) => k.map(n => getComputedStyle(x)[n]); return [b.right, v(e, 'backgroundColor', 'borderColor', 'borderRadius', 'boxShadow'), v(c, 'fontFamily', 'fontSize', 'lineHeight'), v(g, 'display', 'color')] }""", sel)
     def anywhere(frame, body):
         b = p.locator(frame).bounding_box()
         for x, y in ((.5, .5), (.97, .97), (.03, .9), (.97, .03), (.012, .5)):
@@ -71,15 +70,15 @@ with site() as (browser, url):
     put("y=1"); cell_.focus(); kb.press("f"); expect(editor).to_contain_text("y = 1"); step("complétion et mise en forme")
 
     # Erreurs, sys.exit, input, arrêt, variables neuves
-    put("print('avant')\nvieux = 1\n1/0"); got = execute(); check("Erreur avec sa ligne", "avant" in got and "ZeroDivisionError" in got and "b.py" in got and "1/0" in got and "kernel.py" not in got and "_run_script" not in got, got)
+    put("print('avant')\nvieux = 1\n1/0"); got = execute(); check("Erreur avec sa ligne", "avant" in got and "ZeroDivisionError" in got and "b.py" in got and "1/0" in got and "process.py" not in got and "exec(" not in got, got)
     put("print('vieux' in globals())"); got = execute(); check("Variables neuves", got == "False", got)
-    put("def f(:"); got = execute(); check("Erreur de syntaxe", "SyntaxError" in got and "kernel" not in got, got)
-    go("c.py"); put("def f(:"); go("b.py"); put("import c"); got = execute(); check("Faute dans un fichier importé", "SyntaxError" in got and "c.py" in got and "kernel.py" not in got, got)
+    put("def f(:"); got = execute(); check("Erreur de syntaxe", "SyntaxError" in got and "process.py" not in got, got)
+    go("c.py"); put("def f(:"); go("b.py"); put("import c"); got = execute(); check("Faute dans un fichier importé", "SyntaxError" in got and "c.py" in got and "process.py" not in got, got)
     put("import sys\nprint(sys.argv)\nsys.exit('fini')"); got = execute(); check("sys.exit", "fini" in got and "SystemExit" not in got, got)
     put("import polars as pl\nprint(pl.read_parquet('t.parquet', use_pyarrow=True).shape)"); got = execute(); check("Autre librairie", "(2, 2)" in got, got)
-    put("import matplotlib.pyplot as plt\nplt.plot([1, 2])\nplt.show()"); execute(); check("Figure", out.locator("img").count() == 1)
-    put("print('Bonjour', input('Nom ? '))"); p.get_by_role("button", name="Exécuter", exact=True).click(); f = p.locator(".prompt input"); f.wait_for(); f.fill("Zoé"); f.press("Enter"); expect(out).to_contain_text("Bonjour Zoé")
-    put("while True: pass"); p.get_by_role("button", name="Exécuter", exact=True).click(); p.wait_for_timeout(800); p.get_by_role("button", name="Arrêter le calcul").click(); expect(out).to_contain_text("KeyboardInterrupt", timeout=15_000); step("exécution")
+    put("import matplotlib.pyplot as plt\nplt.plot([1, 2])\nplt.show()"); execute(); check("Figure", printed(p).locator("img").count() == 1)
+    put("print('Bonjour', input('Nom ? '))"); p.get_by_role("button", name=PLAY).click(); expect(p.locator(".terminal-line .ps")).to_have_text("Nom ?", timeout=20_000); kb.type("Zoé"); kb.press("Enter"); shell_ready(p); check("input() dans le terminal", printed(p).inner_text().strip() == "Nom ? Zoé\nBonjour Zoé", printed(p).inner_text())
+    put("while True: pass"); p.get_by_role("button", name=PLAY).click(); expect(p.locator(".terminal .kernel")).to_have_attribute("data-status", "busy", timeout=20_000); p.wait_for_timeout(500); p.get_by_role("button", name="Stop the program").click(); expect(printed(p)).to_contain_text("KeyboardInterrupt", timeout=15_000); step("exécution")
 
     # Notebook et fichier texte
     add("notebook"); opened("Notebook 1"); nb = lambda i: cell(p, i).locator(".outputs").inner_text().strip()
@@ -101,5 +100,5 @@ with site() as (browser, url):
     opened("importe.py"); expect(p.locator(".notice")).to_contain_text("2 fichiers ajoutés"); got = execute(); check("Fichier importé", got == "1", got)
     with p.expect_download() as dl: p.get_by_role("button", name="Télécharger (.py)").click()
     check("Téléchargé", dl.value.suggested_filename == "importe.py" and pathlib.Path(dl.value.path()).read_bytes().decode() == "é = 1\r\nprint(é)\r\n")
-    p.reload(); go("b.py"); expect(editor).to_contain_text("os.listdir"); expect(out).to_contain_text("outils.py"); step("après rechargement")
+    p.reload(); go("b.py"); expect(editor).to_contain_text("os.listdir"); expect(p.locator(".terminal-log")).to_contain_text("outils.py"); step("après rechargement")
     print("problèmes :", problems); raise SystemExit(bool(problems))

@@ -3,7 +3,7 @@ import {LARGE, bytesOf, documentFrom, fileName, isFile, isPlain, isScript, isTex
 import {unique} from './zip.js'
 import {Y} from '../vendor/belay-vendor.js'
 
-const ROOT = '/formation'
+export const ROOT = '/formation'
 export const MAX_FILE = 100e6
 
 // --- contenus, rangés par empreinte dans IndexedDB ---
@@ -98,12 +98,13 @@ export function placeOf(path) {
 
 export class FileTree {
   /**
+   * @param folders() noms des répertoires ; makeFolder(nom), moveFolder(ancien, nouveau), dropFolder(nom) ; move(fiche, répertoire, titre) : pour le terminal. Les trois derniers rendent un message en cas de refus.
    * @param documents() [{path, doc, file, free}] ; file : sa fiche ; free : Python peut l'effacer
    * @param create(path, content) range un fichier créé par Python
    * @param remove(fiches) efface ceux que Python a supprimés
    */
-  constructor(blobs, {documents, create, remove, onChange}) {
-    Object.assign(this, {blobs, documents, create, remove, onChange})
+  constructor(blobs, actions) {
+    Object.assign(this, {blobs}, actions)
     this.saving = Promise.resolve()
   }
 
@@ -121,6 +122,9 @@ export class FileTree {
     return isPlain(doc) ? free : free.replace(/\.ipynb$/i, '')
   }
 
+  /** Octets d'un fichier tel que Python le voit : un notebook, sans ses sorties. undefined s'ils ne sont pas encore arrivés. */
+  contentBytes = async doc => (isPlain(doc) ? this.blobs.bytesOf(doc) : new TextEncoder().encode(JSON.stringify(toIpynb(doc, {keepOutputs: false}), null, 1)).buffer)
+
   /** Fichiers qu'un noyau n'a pas encore, et chemins de ceux qui n'existent plus ; `synced` (chemin -> version) est mis à jour. */
   async changes(synced) {
     await this.saving // ce qu'un autre noyau vient d'écrire
@@ -131,7 +135,7 @@ export class FileTree {
       const plain = isPlain(doc)
       const version = plain ? versionOf(doc) : Y.encodeStateVector(doc).join()
       if (synced.get(path) === version) continue
-      const bytes = plain ? await this.blobs.bytesOf(doc) : new TextEncoder().encode(JSON.stringify(toIpynb(doc, {keepOutputs: false}), null, 1))
+      const bytes = await this.contentBytes(doc)
       if (!bytes) continue // pas encore reçu
       synced.set(path, version)
       out.push({path, notebook: !plain, bytes})

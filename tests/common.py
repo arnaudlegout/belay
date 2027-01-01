@@ -90,6 +90,20 @@ def run(page, i): cell(page, i).locator(".run").click()
 def done(page, i, timeout=60_000):
     expect(cell(page, i).locator(".count")).to_have_text(__import__("re").compile(r"\[\d+\]"), timeout=timeout)
 
+# --- terminal d'un fichier Python ---
+PLAY = "Exécuter le fichier Python"
+def printed(page): return page.locator(".terminal-entry").last.locator(".terminal-out")
+def shell_ready(page, timeout=90_000): expect(page.locator(".terminal-line")).to_have_attribute("data-state", "", timeout=timeout)
+def play(page, press=None):
+    """Lance le fichier ouvert, par le bouton ▷ ou press() ; rend ce qu'il affiche."""
+    before = page.locator(".terminal-entry").count()
+    press() if press else page.get_by_role("button", name=PLAY).click()
+    expect(page.locator(".terminal-entry")).to_have_count(before + 1); shell_ready(page); return printed(page).inner_text().strip()
+def command(page, line, wait=True, timeout=90_000):
+    """Tape une ligne dans le terminal ; rend ce qu'elle affiche."""
+    page.locator(".terminal-input .cm-content").click(); page.keyboard.insert_text(line); page.wait_for_timeout(30); page.keyboard.press("Enter")
+    if wait: page.wait_for_timeout(120); shell_ready(page, timeout); return printed(page).inner_text().strip()
+
 # --- complétion ---
 def labels(page, timeout=6_000):
     """Propositions affichées, dans l'ordre."""

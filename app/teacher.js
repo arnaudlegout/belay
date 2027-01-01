@@ -4,13 +4,14 @@ import {h, download} from './dom.js'
 import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, screenMemory, topBar, whilePressed, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
+import {Terminal} from './terminal.js'
 import {Workspace} from './workspace.js'
 import {FOLDERS, notebookTemplate} from './template.js'
 import {pickEvaluation} from './setup.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {backupBox, backupNotice, docNames, follow, touch} from './backup.js'
 import {EveryoneBar} from './everyone.js'
-import {cellsOf, fileName, fileOf, isEmpty, isPlain, isText, makeCell, loadIpynb, replaceIpynb, titleOf, toIpynb, trackChanges, hasError, newId, contentOf, keepExtension} from './notebook.js'
+import {cellsOf, fileName, fileOf, isEmpty, isPlain, isScript, isText, makeCell, loadIpynb, replaceIpynb, titleOf, toIpynb, trackChanges, hasError, newId, contentOf, keepExtension} from './notebook.js'
 import {Blobs, FileTree, MAX_FILE, byTitle, hashOf, notebookPath, oldFiles, pathIn, placeOf, sizeText, withParents} from './files.js'
 import {relays, turn} from './config.js'
 import {canOpen, opensAlone, save as saveFile, toOpen} from './open.js'
@@ -74,6 +75,27 @@ export async function startTeacher(app, session, setup) {
       return add(titleOf(name, content), folder === null ? null : (session.folders.find(f => f.name === folder) ?? makeFolder(folder)).id, doc => loadIpynb(doc, content))
     },
     remove: list => drop(list),
+    folders: () => session.folders.map(f => f.name),
+    makeFolder(name) {
+      for (const path of withParents([name])) session.folders.some(f => f.name === path) || makeFolder(path)
+      changed()
+    },
+    moveFolder(from, to) {
+      const folder = session.folders.find(f => f.name === from)
+      if (!folder) return 'Permission denied'
+      renameFolder(folder, to)
+      changed()
+    },
+    dropFolder(name) {
+      session.folders = session.folders.filter(f => !(f.name + '/').startsWith(name + '/'))
+      for (const n of session.notebooks) if (n.folder && !folderName(n.folder)) n.folder = null // ce qu'il contenait est effacé juste après
+      changed()
+    },
+    move(n, folder, title) {
+      workspace.rename('prof/' + n.id, (n.title = title))
+      n.folder = folder === null ? null : (session.folders.find(f => f.name === folder) ?? makeFolder(folder)).id
+      changed()
+    },
     onChange() {
       save()
       tidyFiles()
@@ -487,7 +509,7 @@ export async function startTeacher(app, session, setup) {
         if (modified !== nb.modified) (nb.modified = modified), draw()
       }, 400)
     })
-    nb.kernel = new Kernel(doc, (status, detail) => workspace.setStatus('prof/' + n.id, (nb.status = {status, detail})),
+    nb.kernel = new (isScript(doc) || /\.py$/i.test(n.title) ? Terminal : Kernel)(doc, (status, detail) => workspace.setStatus('prof/' + n.id, (nb.status = {status, detail})),
       {tree, cwd: () => pathIn(folderName(n.folder)), path: () => pathOf(n)})
     nb.share = link.share('live/' + n.id, doc, {peers: () => (n.live ? present() : []), canWrite: () => false})
     nb.share.awareness.setLocalStateField('user', {name: 'Formateur', color: '#b4530a', colorLight: '#b4530a33'})
@@ -764,6 +786,12 @@ export async function startTeacher(app, session, setup) {
   ])
 
   // --- renommage sur place : double-clic, F2 ou menu ---
+  /** Les sous-répertoires suivent, pour que les chemins relatifs restent valables. */
+  function renameFolder(folder, name) {
+    for (const f of session.folders) if (f.name.startsWith(folder.name + '/')) f.name = name + f.name.slice(folder.name.length)
+    folder.name = name
+  }
+
   let renaming = false
   const pressing = whilePressed(sidebar, () => draw())
   function rename(id) {
@@ -784,9 +812,7 @@ export async function startTeacher(app, session, setup) {
       if (taken) showNotice(`Le nom « ${name} » est déjà pris${folder ? '' : ' dans ce répertoire'}.`, 8)
       if (!name || taken) return draw()
       if (folder) {
-        // Les sous-répertoires suivent, pour que les chemins relatifs restent valables.
-        for (const f of session.folders) if (f.name.startsWith(folder.name + '/')) f.name = name + f.name.slice(folder.name.length)
-        folder.name = name
+        renameFolder(folder, name)
       } else {
         n.title = name
         workspace.rename('prof/' + id, name)
@@ -867,9 +893,10 @@ export async function startTeacher(app, session, setup) {
       const load = blobs.bytesOf
       if (workspace.holds('prof/' + id, n.title, doc, () => show(kind, id))) return draw()
       if (workspace.key !== 'prof/' + id && !(await toOpen(n.title, doc, load)) || turn !== showing || !own.has(id)) return
+      kernel.prepare?.()
       workspace.open({
         key: 'prof/' + id, title: n.title, context: audience(n), doc, load, awareness: share.awareness, status, readOnly: n.evaluation, exportable: true,
-        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q), files: () => tree.modules(pathIn(folderName(n.folder)), pathOf(n))}
+        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python restarted.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q), files: () => tree.modules(pathIn(folderName(n.folder)), pathOf(n))}
       })
     } else {
       const learner = session.learners[uid]

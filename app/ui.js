@@ -280,7 +280,9 @@ const SHORTCUTS = {
   'Mode commande': [['Entrée', 'Modifier la cellule'], ['↑ ↓ ou K J', 'Changer de cellule'], ['A / B', 'Insérer au-dessus / dessous'],
     ['X / C / V', 'Couper / copier / coller dessous'], ['Maj+V', 'Coller au-dessus'], ['Z', 'Rétablir la cellule coupée'],
     ['M / Y / R', 'Markdown / code / texte brut'], ['F', 'Mettre le code en forme'], ['1 à 6', 'Titre de niveau 1 à 6'], ['Maj+M', 'Fusionner avec la suivante'],
-    ['H', 'Afficher cette aide']]
+    ['H', 'Afficher cette aide']],
+  'Terminal d’un fichier Python': [['Ctrl+Entrée', 'Exécuter le fichier, depuis l’éditeur'], ['↑ ↓', 'Retrouver les commandes précédentes'], ['Tab', 'Compléter une commande ou un nom'], ['Ctrl+C', 'Arrêter le programme, ou copier le texte sélectionné'],
+    ['Ctrl+L', 'Effacer l’écran'], ['Ctrl+D', 'Quitter python ou ipython']]
 }
 
 export function showShortcuts() {
@@ -313,6 +315,8 @@ const ICONS = {
   keyboard: svg('<rect x="2.500" y="6" width="19" height="12.500" rx="2"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M6.500 14.500h.01M17.500 14.500h.01M10 14.500h4"/>', 20),
   runAll: svg('<path d="M5 6v12l7.500-6zM13 6v12l7.500-6z"/>', 15),
   play: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg>',
+  down: svg('<path d="M6 9.500l6 6 6-6"/>', 16),
+  clear: svg('<path d="M5 6.500h14M5 11.500h6M5 16.500h4M14 12.500l5 5M19 12.500l-5 5"/>', 16),
   stop: svg('<rect x="6.500" y="6.500" width="11" height="11" rx="1.500"/>', 15),
   restart: svg('<path d="M19 12a7 7 0 1 1-2.200-5.100M19 4v4.500h-4.500"/>', 15)
 }

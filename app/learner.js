@@ -2,8 +2,9 @@ import {openStore} from './store.js'
 import {h, download, soon} from './dom.js'
 import {openLink} from './link.js'
 import {Kernel} from './kernel.js'
+import {Terminal} from './terminal.js'
 import {Workspace} from './workspace.js'
-import {annotate, cellsOf, fileName, fileOf, isEmpty, isPlain, loadIpynb, makeCell, newId, contentOf, digest, keepExtension, titleOf, toIpynb, trackChanges} from './notebook.js'
+import {annotate, cellsOf, fileName, fileOf, isEmpty, isPlain, isScript, loadIpynb, makeCell, newId, contentOf, digest, keepExtension, titleOf, toIpynb, trackChanges} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, MAX_FILE, byTitle, hashOf, notebookPath, oldFiles, pathIn, placeOf, sizeText, withParents} from './files.js'
 import {HIDDEN, addButton, addItems, askFiles, askNew, askWhere, choose, editInPlace, icon, iconButton, lock, logo, menu, pickFiles, renameOnClick, screenMemory, sidebarToggle, sidebarResizer, sideTabs, topBar, whilePressed} from './ui.js'
@@ -64,6 +65,24 @@ export async function startLearner(app, {id, secret, teacher}) {
       return add(titleOf(name, content), folder, content)
     },
     remove: list => erase(list),
+    folders: () => folders(),
+    makeFolder(name) {
+      withParents([name]).forEach(makeFolder)
+      tree.onChange()
+    },
+    // Ces messages s'affichent dans le terminal, tout en anglais.
+    moveFolder: (from, to) => (isMine(from) ? renameFolder(from, to) && 'File exists' : 'it comes from your trainer') || tree.onChange(),
+    dropFolder(name) {
+      if (!isMine(name)) return 'it comes from your trainer'
+      me.made = me.made.filter(f => !within(f, name))
+      tree.onChange()
+    },
+    move(n, folder, title) {
+      if (n.source) return 'it comes from your trainer. You can make your own copy with cp'
+      workspace.rename('own/' + n.id, (n.title = title))
+      n.folder = folder
+      tree.onChange()
+    },
     onChange() {
       save()
       sendList()
@@ -189,7 +208,7 @@ export async function startLearner(app, {id, secret, teacher}) {
       if (m.t === 'run') nb.kernel.run(m.cell)
       if (m.t === 'answer') nb.kernel.answer(m.cell, String(m.text))
       if (m.t === 'interrupt') nb.kernel.interrupt()
-      if (m.t === 'restart') nb.kernel.restart('Python redémarré par le formateur.')
+      if (m.t === 'restart') nb.kernel.restart('Python restarted by the trainer.')
     }
     draw()
   }
@@ -211,7 +230,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     if (isEmpty(doc)) cellsOf(doc).insert(0, [makeCell()])
     trackChanges(doc)
     const nb = {doc, erase, status: {status: 'off'}}
-    nb.kernel = new Kernel(doc, (status, detail) => {
+    nb.kernel = new (isScript(doc) || /\.py$/i.test(n.title) ? Terminal : Kernel)(doc, (status, detail) => {
       nb.status = {status, detail}
       workspace.setStatus('own/' + n.id, nb.status)
       toTeacher({t: 'status', nb: n.id, status, detail})
@@ -499,10 +518,11 @@ export async function startLearner(app, {id, secret, teacher}) {
     if (kind === 'own') {
       const {doc, kernel, share, status} = own.get(nbId)
       const n = me.notebooks.find(n => n.id === nbId)
+      kernel.prepare?.()
       workspace.open({
         key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? evaluationContext() : 'Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.',
         doc, load: blobs.whenHere, awareness: share.awareness, status, exportable: true, onFocus,
-        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python redémarré.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q), files: () => tree.modules(pathIn(n.folder), pathOf(n))}
+        controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python restarted.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q), files: () => tree.modules(pathIn(n.folder), pathOf(n))}
       })
     } else {
       const {doc, share} = live.get(nbId)

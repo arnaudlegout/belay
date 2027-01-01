@@ -2,7 +2,7 @@
 // Tous suivent le même chemin (distribuer, montrer en direct, archiver…) ; seul change le contenu, et l'éditeur qui l'ouvre :
 //   {cells: […]}                 un notebook
 //   {text: '…'}                  un fichier texte
-//   {text: '…', script: true}    un fichier Python : une seule cellule de code, qui garde ses sorties
+//   {text: '…', script: true}    un fichier Python : une seule cellule de code, et son terminal (app/terminal.js)
 //   {file: {hash, size}}         tout le reste, image ou Parquet par exemple : le contenu est dans Blobs (app/files.js), sous cette empreinte
 import {Y} from '../vendor/belay-vendor.js'
 
@@ -87,6 +87,7 @@ export function setContent(doc, content) {
     if (meta.get('kind') !== kind) {
       cellsOf(doc).delete(0, cellsOf(doc).length)
       doc.getText('text').delete(0, doc.getText('text').length)
+      doc.getArray('terminal').delete(0, doc.getArray('terminal').length)
       if (kind === 'script') cellsOf(doc).insert(0, [makeCell()])
       meta.set('kind', kind)
     }
@@ -222,4 +223,5 @@ export async function digest(text) {
   return [...bytes.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export const hasError = doc => cellsOf(doc).toArray().some(c => c.get('outputs').toArray().some(o => o.output_type === 'error'))
+/** Dans un notebook, une cellule en erreur ; pour un fichier Python, la dernière commande de son terminal. */
+export const hasError = doc => isScript(doc) ? Boolean(doc.getArray('terminal').toArray().findLast(e => e.get('input').trim())?.get('error')) : cellsOf(doc).toArray().some(c => c.get('outputs').toArray().some(o => o.output_type === 'error'))

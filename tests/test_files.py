@@ -41,7 +41,7 @@ with site() as (browser, url):
     def reply(text, by=alice):
         field = cell(by, 3 if by is not alice else 3).locator(".prompt input"); field.wait_for(timeout=10_000); field.fill(text); field.press("Enter")
     go(3, "Bonjour Zoé", lambda: reply("Zoé"))
-    go(4, ""); go(5, "['resultat.csv']" if False else "resultat.csv"); go(6, "indisponible"); go(7, "module")
+    go(4, ""); go(5, "['resultat.csv']" if False else "resultat.csv"); go(6, "command not available"); go(7, "module")
     def secret():
         f = cell(alice, 8).locator(".prompt input[type=password]"); f.wait_for(); f.fill("abcd"); f.press("Enter")
     go(8, "4", secret); assert "abcd" not in out(alice, 8)

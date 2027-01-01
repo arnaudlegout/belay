@@ -41,6 +41,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - **Noms de formation uniques** : recréer un nom existant ouvre la formation existante.
 - **Sauvegarde automatique** : transparente et sans blocage, effacée seulement avec la formation. Hors de Chrome, avertir sans interdire, en commençant par l'action (« utilisez Chrome ») et un bouton. L'argument à mettre en avant : garder une copie *en dehors du navigateur*, car effacer ses données fait tout perdre.
 - **Raccourcis** : ceux de Jupyter, mais aucun à double lettre (`D D`, `I I`, `0 0`). Pour une nouvelle action, une lettre en mode commande et un bouton : Firefox garde pour lui Maj+Alt+F et Ctrl+Maj+F. Ctrl+A se limite à la cellule ou à sa sortie.
+- **Terminal des fichiers `.py`** (demandé le 1er janvier 2027, pour montrer comment on lance un programme en ligne de commande) : aspect de VS Code, éditeur au-dessus et terminal en dessous. Un terminal par fichier `.py`, ouvert dans son répertoire ; **jamais sous un notebook**. Un seul bouton pour exécuter, qui écrit la commande dans le terminal. Chaque `python a.py` part d'un Python neuf : aucun effet de bord d'un programme à l'autre. Un petit shell à nous, avec la liste de commandes validée par l'utilisateur (voir le README) : pas de tubes, de redirections ni de variables, et un message clair pour tout ce qui n'existe pas. **`rm` demande confirmation, `rm -f` jamais.** **Tout est en anglais, jamais en français** (demandé avec insistance) : messages du shell et de Python, état, boutons et questions du terminal, et tout texte que Belay ajoute aux sorties d'un notebook ; s'inspirer des messages de Linux. `python` et `ipython` s'ouvrent sur leur vraie ligne d'accueil.
 - **Mise en forme du code** : seulement par le bouton ou la touche F en mode commande, jamais à l'exécution (l'utilisateur trouve cela perturbant).
 - **Style** : moderne, clair et sobre. Fond clair, accent bleu, police Figtree hébergée ici. Le vert veut dire en ligne, en direct ou en édition, l'orange une aide demandée ou une attente, le rouge une erreur ; ne pas s'en servir pour décorer. Couleurs et arrondis en variables au début de `app/style.css`.
 - **Éditeurs tous pareils** : cellule de code, fichier Python et fichier texte (évaluation comprise) ont le même cadre, le même fond, la même police et la même largeur ; seul change ce qui se passe quand on écrit. Un clic n'importe où dans le cadre place le curseur.
@@ -56,6 +57,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 - **`link.share({peers})`** filtre aussi la réception : avec une liste vide, les mises à jour reçues sont ignorées.
 - **Clics perdus** : la barre de gauche est redessinée en entier ; entre l'appui et le relâchement de la souris, le clic disparaîtrait. `whilePressed` (`app/ui.js`) fait attendre le dessin.
 - **Interruption de Python** : le signal se perd parfois dans CPython/WASM. `app/kernel.js` le renvoie jusqu'à l'accusé de réception ; ne pas simplifier.
+- **`time.sleep`** : celui de Pyodide ne voit un arrêt qu'à la fin de l'attente ; `app/base.py` le remplace. Un `KeyboardInterrupt` qui sort de notre code asynchrone n'achève jamais l'appel : `interruptible` (`app/kernel-worker.js`) le rattrape.
 - **Service worker** : il fournit les en-têtes COOP/COEP nécessaires à `input()` et à l'arrêt du calcul, et recharge la page une fois à la première visite. Un fichier ajouté dans `app/` et chargé à la demande doit être connu de `app/preload.js` pour marcher hors ligne.
 - **Fichiers `.py`** : Python garde en mémoire les modules importés ; `_forget_modules` (`app/kernel.py`) les oublie quand un `.py` change, et `__pycache__` est désactivé (deux versions écrites dans la même seconde se confondraient). Pour la complétion entre fichiers, `app/analyzer.js` les envoie à Pyright par `pyright/createFile`, un message propre à cette version.
 - **Complétion** : Pylance (l'IntelliSense Python de VS Code) n'est pas libre ; on utilise Pyright, son moteur, par `browser-basedpyright`. Ses fichiers se donnent dans `initializationOptions.files`. Il demande un second worker, qu'on ignore exprès pour la mémoire (environ 700 Mo pour l'onglet avec un seul).
@@ -74,7 +76,7 @@ Le `README.md` décrit le fonctionnement, les fichiers, les tests et la reconstr
 
 ## Où on en est (1er janvier 2027)
 
-Tout ce qui a été demandé est fait et publié. L'utilisateur a vérifié à la main, dans Chrome, la sauvegarde automatique avec un vrai répertoire et l'import des exercices et de l'évaluation avec les vrais sélecteurs.
+Tout ce qui a été demandé est fait. Le terminal des fichiers `.py` est le dernier ajout. L'utilisateur a vérifié à la main, dans Chrome, la sauvegarde automatique avec un vrai répertoire et l'import des exercices et de l'évaluation avec les vrais sélecteurs.
 
 Reste à vérifier à la main : une connexion entre deux réseaux différents, avant une vraie formation.
 

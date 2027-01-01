@@ -23,7 +23,7 @@ with site() as (browser, url):
     choose_dir(alice, root); menu(); alice.get_by_role("menuitem", name="Importer un répertoire…").click(); expect(folder("TP/data").locator(".label", has_text="d.bin")).to_have_count(1, timeout=10_000); add("perso", "Exos"); add("libre", "Racine"); step("fichiers de l'apprenant en place")
 
     # Le formateur voit tous ses fichiers, importés ou créés par Python, et ouvre leur contenu
-    go(alice, "libre.py"); alice.locator(".script .cm-content").click(); alice.keyboard.insert_text("open('sortie.bin', 'wb').write(b'\\x00')\nprint('ok')"); alice.get_by_role("button", name="Exécuter", exact=True).click(); expect(alice.locator(".script .outputs")).to_have_text("ok", timeout=90_000)
+    go(alice, "libre.py"); alice.locator(".script .cm-content").click(); alice.keyboard.insert_text("open('sortie.bin', 'wb').write(b'\\x00')\nprint('ok')"); alice.get_by_role("button", name=PLAY).click(); expect(printed(alice)).to_have_text("ok", timeout=90_000)
     side(prof, "Apprenants"); who = prof.locator(".learner", has_text="Alice"); head = who.locator(".learner-name")
     if head.get_attribute("aria-expanded") == "false": head.click()
     files = who.locator(".label", has_text=".bin"); expect(files).to_have_text(["d.bin", "sortie.bin"], timeout=10_000)

@@ -8,6 +8,8 @@ import {icon} from './ui.js'
 import {codeAssistant} from './complete.js'
 import * as formatter from './format.js'
 import {csvColumns, isCsv} from './csv.js'
+import {RUN_FILE} from './terminal.js'
+import {TerminalView} from './terminal-view.js'
 
 // Presse-papiers de cellules, commun à tous les notebooks ouverts dans cette page.
 let clipboard = null
@@ -19,13 +21,15 @@ const snapshot = cell => ({
 /** Où l'on en est dans un fichier : la cellule choisie et, si l'on y écrivait, le curseur. */
 export function placeIn(el) {
   const cell = el.querySelector('.cell.selected'), active = document.activeElement
+  if (active?.closest('.terminal-input')) return {terminal: true}
   if (!cell) return {}
   const main = cell.contains(active) && active.closest('.cm-content') && EditorView.findFromDOM(active)?.state.selection.main
   return {selected: true, cell: cell.dataset.cell, focused: active === cell, cursor: main && {anchor: main.anchor, head: main.head}}
 }
 
 /** Y revient, après un rechargement. view : l'une des vues ci-dessous. */
-export function returnTo(view, {selected, cell, focused, cursor}) {
+export function returnTo(view, {selected, cell, focused, cursor, terminal}) {
+  if (terminal) return view.terminal?.focus()
   const found = selected && view.find?.(cell, Boolean(cursor))
   if (!found) return
   found.el.classList.add('selected')
@@ -240,15 +244,16 @@ const clickableMargin = (el, editorOf) => el.addEventListener('mousedown', e => 
   editor.focus()
 })
 
-/** Fichier Python : un seul éditeur, et la sortie de la dernière exécution en dessous. */
+/** Fichier Python : un seul éditeur, et son terminal en dessous. */
 export class ScriptView {
   constructor(doc, {awareness, readOnly = false, controls, onFocus}) {
     Object.assign(this, {awareness, readOnly, controls, script: true})
     this.cells = cellsOf(doc)
     this.cell = this.cells.get(0)
     this.view = new CellView(this.cell, this)
-    this.el = h('div', {className: 'script file-view'}, this.view.el)
-    this.el.addEventListener('focusin', () => (this.view.el.classList.add('selected'), onFocus?.(this.cell.get('id'))))
+    this.terminal = new TerminalView(doc, {readOnly, controls})
+    this.el = h('div', {className: 'program'}, h('div', {className: 'script file-view'}, this.view.el), this.terminal.el)
+    this.view.el.addEventListener('focusin', () => (this.view.el.classList.add('selected'), onFocus?.(this.cell.get('id'))))
     this.el.addEventListener('keydown', e => this.onCommand(e))
     clickableMargin(this.el, () => this.view.editor)
     this.onEvents = () => this.view.update()
@@ -257,6 +262,10 @@ export class ScriptView {
 
   codeBefore = () => []
   find = () => this.view
+  /** Ce qui défile : l'éditeur, pas la page. */
+  get scroller() {
+    return this.view.editor.scrollDOM
+  }
 
   /** Échap sort de l'éditeur ; F, Entrée et Ctrl+Entrée agissent alors comme dans un notebook. */
   select() {
@@ -278,15 +287,14 @@ export class ScriptView {
   }
 
   runCell() {
-    if (this.readOnly) return
-    this.ranHere = this.cell
-    this.controls.run(this.cell.get('id'))
+    if (!this.readOnly) this.terminal.send(RUN_FILE)
   }
 
   runAll = () => this.runCell()
 
   destroy() {
     this.cells.unobserveDeep(this.onEvents)
+    this.terminal.destroy()
     this.view.destroy()
     this.el.remove()
   }
@@ -336,7 +344,7 @@ class CellView {
     this.prompt = h('div', {className: 'prompt', hidden: true})
     this.el = h('section', {className: 'cell'},
       !script && h('div', {className: 'gutter'}, !ro && this.runButton, this.count),
-      h('div', {className: 'body'}, this.main, this.outputs, this.prompt),
+      h('div', {className: 'body'}, this.main, !script && [this.outputs, this.prompt]),
       !ro && !script && h('div', {className: 'cell-tools'},
         this.typeButton,
         h('button', {className: 'format', textContent: 'Mettre en forme', title: 'Remettre le code au propre (F en mode commande)', onclick: () => notebook.format(cell)}),
@@ -364,6 +372,7 @@ class CellView {
     this.el.dataset.state = state ?? ''
     const count = this.cell.get('count')
     this.count.textContent = type !== 'code' ? '' : state === 'running' ? '[*]' : state === 'queued' ? '[…]' : `[${count ?? ' '}]`
+    if (this.nb.script) return // ses sorties sont dans le terminal
     this.renderOutputs()
     this.renderPrompt()
   }

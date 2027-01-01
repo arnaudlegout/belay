@@ -259,9 +259,24 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .prompt input { font: inherit; flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--accent); border-radius: 8px }
 .picture { max-width: 1200px; margin: 0 auto; color: var(--muted) }
 .file-view { max-width: 1200px; margin: 0 auto } .file-view .cell { display: block }
-/* Un long fichier défile dans son cadre : la sortie reste visible dessous. */
 /* La hauteur minimale est celle du texte, pas du cadre : un clic n'importe où dans un fichier vide y place le curseur. */
-.script .cm-editor { max-height: 58vh } .file-view .cm-content, .file-view .cm-gutter { min-height: 34vh } .script .cm-scroller { overflow: auto } .script .outputs { margin-top: 12px }
+.file-view .cm-content, .file-view .cm-gutter { min-height: 34vh }
+/* Fichier Python : l'éditeur prend la place, défile dans son cadre, et le terminal reste en bas de la fenêtre. */
+.workspace:has(> .program) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 } .workspace:has(> .program) .nb-head { position: static; margin-bottom: 12px }
+.program { flex: 1; min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; padding: 0 0 12px }
+.script :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } .script .cm-scroller { overflow: auto } .script.file-view :is(.cm-content, .cm-gutter) { min-height: 100% }
+.run-file { display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0 } .run-file:not(:disabled) { color: var(--accent) }
+.terminal { position: relative; flex: none; display: flex; flex-direction: column; height: var(--terminal, 256px); max-height: 70%; margin: 0 -28px; border-top: 1px solid var(--line-strong); background: var(--paper) }
+.terminal[data-folded=true] { height: auto } .terminal[data-folded=true] .terminal-screen { display: none } .terminal[data-folded=true] .terminal-head .icon-button:last-child .icon { transform: rotate(180deg) }
+.terminal-resizer { position: absolute; z-index: 3; top: -4px; left: 0; right: 0; height: 8px; cursor: row-resize; touch-action: none } .terminal-resizer:is(:hover, :active, :focus-visible) { background: var(--accent); opacity: .5; outline: none } .terminal[data-folded=true] .terminal-resizer { display: none }
+.terminal-head { display: flex; align-items: center; gap: 14px; height: 36px; flex: none; padding: 0 20px 0 28px } .terminal-head h3 { margin: 0; font-size: 13px; font-weight: 650 } .terminal-head .kernel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.terminal-tools { display: flex; gap: 2px } .terminal-tools .icon-button:disabled { opacity: .4; background: none; border-color: transparent }
+.terminal-screen { flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 10px; cursor: text; font: 13.500px/1.5 var(--mono) }
+.terminal .ps { color: var(--accent-strong); font-weight: 600; white-space: pre } .typed { white-space: pre-wrap; overflow-wrap: anywhere }
+.terminal-out pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere } .terminal-out .image-output { max-width: min(100%, 620px); margin: 6px 0; background: #fff }
+.terminal-line { display: flex; align-items: baseline } .terminal-line .ps { flex: none } .terminal-line[data-state=asked] .ps { color: inherit; font-weight: 400 } .terminal-input { flex: 1; min-width: 0 }
+.terminal-input .cm-editor { outline: none } .terminal-input .cm-scroller { font: inherit; line-height: inherit; overflow: visible } .terminal-input .cm-gutters { display: none } .terminal-input .cm-content, .terminal-input .cm-line { padding: 0 } .terminal-input .cm-activeLine { background: none }
+.terminal-line[data-hidden=true] .cm-content { -webkit-text-security: disc } .terminal-line[data-state=running] .cm-content { color: var(--muted) }
 /* Une couleur par colonne d'un .csv ; ni vert, ni orange, ni rouge, qui ont un sens dans Belay. */
 .csv-head { font-weight: 700 } .csv-0 { color: #1d4ed8 } .csv-1 { color: #a21caf } .csv-2 { color: #0e7490 } .csv-3 { color: #334155 } .csv-4 { color: #6d28d9 } .csv-5 { color: #8a4b5e }
 .html-output { width: 100%; border: 0; display: block; padding: 0 10px }
@@ -282,6 +297,6 @@ div.item { border: 1px solid transparent; border-radius: 8px }
   .layout { grid-template: auto auto auto 1fr / 1fr; grid-template-areas: "top" "notice" "side" "work" }
   .resizer { display: none }
   .sidebar { max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line) }
-  .workspace { padding: 0 14px 40vh } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
+  .workspace { padding: 0 14px 40vh } .terminal { margin: 0 -14px } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
