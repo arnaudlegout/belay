@@ -1,7 +1,7 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
 import {h, download} from './dom.js'
-import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, screenMemory, topBar, whilePressed, HIDDEN} from './ui.js'
+import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, screenMemory, whilePressed, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
 import {Terminal} from './terminal.js'
@@ -9,7 +9,8 @@ import {Workspace} from './workspace.js'
 import {FOLDERS, notebookTemplate} from './template.js'
 import {pickEvaluation} from './setup.js'
 import {fileSafe, unique, zip} from './zip.js'
-import {backupBox, backupNotice, docNames, follow, touch} from './backup.js'
+import {backupBox, backupItem, backupNotice, backupTime, docNames, follow, touch} from './backup.js'
+import {setSized, sized, topBar} from './bar.js'
 import {EveryoneBar} from './everyone.js'
 import {cellsOf, fileName, fileOf, isEmpty, isPlain, isScript, isText, makeCell, loadIpynb, replaceIpynb, titleOf, toIpynb, trackChanges, hasError, newId, contentOf, keepExtension} from './notebook.js'
 import {Blobs, FileTree, MAX_FILE, byTitle, hashOf, notebookPath, oldFiles, pathIn, placeOf, sizeText, withParents} from './files.js'
@@ -1047,14 +1048,15 @@ export async function startTeacher(app, session, setup) {
 
   // --- evaluation: everything is in the top bar, gathered in one frame ---
   const answered = h('span', {className: 'count-text'})
-  const collectButton = h('button', {onclick: seeEvaluations}, t('Voir les évaluations', 'See the evaluations'))
+  const collectButton = h('button', {onclick: seeEvaluations}, icon('evaluation'), sized(t('Voir les évaluations', 'See the evaluations'), t('Évaluations', 'Evaluations')))
+  const evaluationItems = () => [
+    [t('Ouvrir le fichier', 'Open the file'), () => show('prof', evaluation().id), false, evaluation().title],
+    [t('Remplacer le fichier…', 'Replace the file…'), importEvaluation],
+    [t('Supprimer…', 'Delete…'), removeEvaluation, true]
+  ]
   const evaluationTools = h('div', {className: 'evaluation', role: 'group', ariaLabel: t('Évaluation', 'Evaluation')}, collectButton, answered,
-    more(t('évaluation', 'evaluation'), e => menu(e.currentTarget, [
-      [t('Ouvrir le fichier', 'Open the file'), () => show('prof', evaluation().id), false, evaluation().title],
-      [t('Remplacer le fichier…', 'Replace the file…'), importEvaluation],
-      [t('Supprimer…', 'Delete…'), removeEvaluation, true]
-    ])))
-  const addEvaluation = h('button', {onclick: importEvaluation, title: t('Les apprenants auront alors un bouton « Évaluer la formation ».', 'The learners will then have an “Evaluate the course” button.')}, t('Ajouter une évaluation…', 'Add an evaluation…'))
+    more(t('évaluation', 'evaluation'), e => menu(e.currentTarget, evaluationItems())))
+  const addEvaluation = h('button', {className: 'add-evaluation', onclick: importEvaluation, title: t('Les apprenants auront alors un bouton « Évaluer la formation ».', 'The learners will then have an “Evaluate the course” button.')}, t('Ajouter une évaluation…', 'Add an evaluation…'))
 
   function drawEvaluation() {
     evaluationTools.hidden = !evaluation()
@@ -1064,7 +1066,7 @@ export async function startTeacher(app, session, setup) {
     put(answered, 'textContent', t(`${filled.length} sur ${total}`, `${filled.length} of ${total}`))
     put(answered, 'title', !total ? t('Aucun apprenant pour l’instant.', 'No learner yet.')
       : both(() => [list(t('Évaluation remplie', 'Evaluation filled in'), filled), list(t('Pas encore remplie', 'Not filled in yet'), missing)].filter(Boolean).join('\n\n')))
-    put(collectButton, 'title', t('Les réponses arrivent ici toutes seules ; cliquez pour les ouvrir dans un fichier zip.', 'The answers arrive here on their own; click to open them in a zip file.'))
+    put(collectButton, 'title', t('Voir les évaluations : les réponses arrivent ici toutes seules ; cliquez pour les ouvrir dans un fichier zip.', 'See the evaluations: the answers arrive here on their own; click to open them in a zip file.'))
   }
 
   /** What calls for an action, visible whatever the tab. */
@@ -1153,10 +1155,17 @@ export async function startTeacher(app, session, setup) {
 
   const copy = async () => {
     await navigator.clipboard.writeText(invite)
-    put(invitation, 'textContent', t('Lien copié', 'Link copied'))
-    setTimeout(() => put(invitation, 'textContent', INVITE), 2000)
+    invitation.style.minWidth = invitation.getBoundingClientRect().width + 'px' // nothing moves around it
+    invitation.dataset.done = 'true'
+    setSized(inviteText, t('Lien copié', 'Link copied'), t('Lien copié', 'Link copied'))
+    setTimeout(() => {
+      delete invitation.dataset.done
+      invitation.style.minWidth = ''
+      setSized(inviteText, ...INVITE)
+    }, 2000)
   }
-  const INVITE = t('Copier le lien d’invitation', 'Copy the invitation link'), invitation = h('button', {className: 'primary', onclick: copy, 'data-invite': invite, textContent: INVITE})
+  const INVITE = [t('Copier le lien d’invitation', 'Copy the invitation link'), t('Copier le lien', 'Copy the link')], inviteText = sized(...INVITE)
+  const invitation = h('button', {className: 'primary', title: INVITE[0], onclick: copy, 'data-invite': invite}, icon('link'), icon('done'), inviteText)
   adoptOldEvaluation()
   // Courses created before learners could add notebooks to them.
   if (!session.folders.some(f => f.space)) {
@@ -1171,9 +1180,16 @@ export async function startTeacher(app, session, setup) {
   put(document, 'title', t(`Formateur · ${session.title} · Belay`, `Trainer · ${session.title} · Belay`))
   app.replaceChildren(h('div', {className: 'layout'},
     topBar('teacher',
-      [toggle, h('a', {href: '#', className: 'brand'}, logo(), 'Belay'), h('h1', {title: session.title}, session.title), h('span', {className: 'role'}, t('Formateur', 'Trainer'))],
+      [toggle, h('a', {href: '#', className: 'brand'}, logo(), h('span', {}, 'Belay')), h('h1', {title: session.title}, session.title),
+        h('span', {className: 'role'}, t('Formateur', 'Trainer'))],
       [evaluationTools, addEvaluation],
-      [backupBox(), invitation]),
+      [backupBox(), backupTime(), invitation],
+      // The evaluation is what matters at the end of a course: it is never put away in the menu.
+      {steps: ['backup', 'invite', 'brand', 'title', 'evaluations', 'link', 'collect', 'unsaved'], items: gone => [
+        gone('backup') && backupItem(),
+        gone('evaluations') && !evaluation() && [t('Ajouter une évaluation…', 'Add an evaluation…'), importEvaluation],
+        ...(evaluation() ? ['', t('Évaluation', 'Evaluation'), ...evaluationItems()] : [])
+      ]}),
     h('div', {className: 'notices'}, backupNotice(), notice), sidebar, sidebarResizer(sidebar), workspace.el))
   follow({session, blobs, hashes})
   const last = screen.last()

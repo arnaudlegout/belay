@@ -111,11 +111,13 @@ body:has(.home) { background: var(--page) }
 
 /* --- frame of a course --- */
 /* As in VS Code: a tinted ground, and one white tile for each area (sidebar, file, terminal), with a thin edge and the same gap everywhere. */
-.layout { --gap: 8px; --edge: 1px solid var(--line-strong); height: 100dvh; display: grid; background: var(--ground); grid-template: auto auto 1fr / calc(clamp(304px, var(--side, 310px), 60vw) + var(--gap)) 1fr; grid-template-areas: "top top" "notice notice" "side work" }
-.top { grid-area: top; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 8px 20px; min-height: 56px; padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line) }
-/* The middle is centred in the page; if space is short, the title gets shortened. */
-.top-start, .top-middle, .top-end, .access { display: flex; align-items: center; gap: 8px 14px; min-width: 0 } .top-end { justify-content: flex-end } .top button { white-space: nowrap }
-.top h1 { font-size: 16px; font-weight: 650; margin: 0; flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* The title bar needs 600 px. A page cannot prevent its window from being narrower: it then keeps this width and scrolls sideways. */
+:is(html, body, #app):has(.layout) { height: 100% }
+.layout { --gap: 8px; --edge: 1px solid var(--line-strong); height: 100%; min-width: 600px; display: grid; background: var(--ground); grid-template: auto auto 1fr / calc(clamp(304px, var(--side, 310px), 60vw) + var(--gap)) minmax(0, 1fr); grid-template-areas: "top top" "notice notice" "side work" }
+.top { grid-area: top; min-width: 0; display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: center; gap: 20px; height: 56px; padding: 0 16px; background: var(--paper); border-bottom: 1px solid var(--line) }
+/* Always a single line. The middle is centred in the page as long as there is room. */
+.top-start, .top-middle, .top-end, .access { display: flex; align-items: center; gap: 14px } :is(.top-start, .top-middle, .top-end, .access) > * { flex: none } .top-end { justify-content: flex-end }
+.top h1 { font-size: 16px; font-weight: 650; margin: 0; max-width: var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .top .brand { display: inline-flex; align-items: center; gap: 9px; padding-right: 14px; border-right: 1px solid var(--line); font-size: 17px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); text-decoration: none } .brand .logo { width: 28px; height: 28px }
 /* The trainer's page can be told at a glance: tinted bar. The course name is at the same place as on the learner's side. */
 .top.teacher { background: var(--teacher); border-bottom-color: var(--teacher-line) } .top.teacher .evaluation { background: var(--paper) } .top.teacher .brand { border-right-color: var(--teacher-line) }
@@ -124,9 +126,8 @@ body:has(.home) { background: var(--page) }
 .connection { min-width: 166px; font-size: 13.500px; color: var(--muted); white-space: nowrap }
 .connection::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--busy); margin-right: 7px }
 .connection[data-on=true]::before { background: var(--green) }
-.ask-again { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; border-color: var(--red-edge); border-radius: 20px; background: var(--red-soft); color: var(--red); font-size: 13.500px } .ask-again::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red) } .ask-again strong { font-weight: 650; text-decoration: underline; text-underline-offset: 3px } .ask-again:hover:not(:disabled) { background: var(--red-hover); border-color: var(--red) }
-/* Only beside the file: in a narrow window there is a single column, see the end of this file. */
-@media not all and (max-width: 760px) { html.no-sidebar .layout { grid-template-columns: 0 1fr } }
+.ask-again { display: inline-flex; align-items: center; gap: 8px; border-color: var(--red-edge); border-radius: 20px; background: var(--red-soft); color: var(--red); font-size: 13.500px } .ask-again::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red) } .ask-again strong { font-weight: 650; text-decoration: underline; text-underline-offset: 3px } .ask-again:hover:not(:disabled) { background: var(--red-hover); border-color: var(--red) }
+html.no-sidebar .layout { grid-template-columns: 0 minmax(0, 1fr) }
 html.no-sidebar .sidebar, html.no-sidebar .resizer { display: none }
 html.no-sidebar .cells { max-width: 1600px }
 .top .toggle { position: relative; display: grid; place-items: center; padding: 7px; border-color: transparent; background: none; color: var(--muted) }
@@ -141,6 +142,25 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 /* A single frame for the evaluation: the button, the number of answers, which is not a button, and the menu. */
 .evaluation { display: flex; align-items: center; gap: 4px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--wash) } .evaluation button:not(.more) { padding: 4px 12px }
 .evaluation .count-text { min-width: 62px; padding: 0 4px; font-size: 13.500px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; cursor: default }
+/* What the bar gives up when space runs out, one step after the other: bar.js chooses how far to go and tells it in data-fit. */
+.top[data-measuring] { grid-template-columns: repeat(3, max-content) } .top[data-measuring] h1 { max-width: none }
+.top:not([data-fit~=menu]) .top-menu, .top:not([data-fit~=backup]) .saved-at, .top[data-fit~=menu] :is(.settings, .evaluation .more), .top[data-fit~=backup] .autosave, .top[data-fit~=evaluations] .add-evaluation { display: none }
+/* Short form of a text. The long one stays there without any width, for screen readers. */
+:is([data-fit~=state] :is(.connection, .ask-again), [data-fit~=help] .help, [data-fit~=evaluate] .evaluate, [data-fit~=invite] .primary, [data-fit~=evaluations] .evaluation) .sized { font-size: 0 }
+:is([data-fit~=state] :is(.connection, .ask-again), [data-fit~=help] .help, [data-fit~=evaluate] .evaluate, [data-fit~=invite] .primary, [data-fit~=evaluations] .evaluation) .sized::after { content: attr(data-short); content: attr(data-short) / ""; font-size: 13.500px }
+.top[data-fit~=state] .connection { min-width: 84px } .top[data-fit~=help] .help { min-width: 116px }
+.top[data-fit~=brand] .brand { gap: 0; padding-right: 10px; font-size: 0 }
+.top[data-fit~=title] { gap: 10px; padding: 0 10px } .top[data-fit~=title] :is(.top-start, .top-middle, .top-end, .access) { gap: 8px } .top[data-fit~=title] .me { max-width: 130px } .top[data-fit~=dot] .me { max-width: 100px }
+/* Reduced to an icon. The connection becomes a mere dot only when all is well. */
+.top :is(.evaluate, .primary, .evaluation) .icon { display: none }
+.top[data-fit~=form] .evaluate, .top[data-fit~=link] .primary, .top[data-fit~=collect] .evaluation button { display: inline-grid; place-items: center; min-width: 0; min-height: 34px; padding: 5px 9px }
+.top[data-fit~=collect] .evaluation button { min-height: 28px }
+.top[data-fit~=dot] .connection[data-on=true] { min-width: 0 } .top[data-fit~=dot] .connection[data-on=true]::before { margin: 0 }
+:is([data-fit~=form] .evaluate, [data-fit~=link] .primary, [data-fit~=collect] .evaluation, [data-fit~=dot] .connection[data-on=true]) .sized::after { content: none }
+.top:is([data-fit]) :is([data-fit~=form] .evaluate, [data-fit~=link] .primary:not([data-done]), [data-fit~=collect] .evaluation) .icon:first-child, .top[data-fit~=link] .primary[data-done] .icon:nth-child(2) { display: inline-grid }
+:is([data-fit~=form] .evaluate, [data-fit~=link] .primary, [data-fit~=collect] .evaluation) .sized { position: absolute }
+.top-menu { padding: 5px 10px; font-size: 16px; line-height: 20px }
+.saved-at button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-variant-numeric: tabular-nums } .saved-at[data-bad=false] button { padding-inline: 0; border-color: transparent; background: none; color: var(--muted) } .saved-at[data-bad=true] button { border-color: var(--red-edge); background: var(--red-soft); color: var(--red) } .top[data-fit~=unsaved] .saved-at[data-bad=true] button { gap: 0; min-height: 34px; font-size: 0 }
 .notices { grid-area: notice }
 .backup-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 7px 16px; background: var(--red-soft); color: var(--red); font-size: 14px; font-weight: 500; border-bottom: 1px solid var(--red-line) }
 .backup-notice button:not(.icon-button) { border-color: var(--red-edge); color: var(--red) }
@@ -170,7 +190,7 @@ html.no-sidebar .toggle[data-badge]::after { content: attr(data-badge); position
 /* "View" and "Close" at both ends of the line: no click by mistake. */
 .help-call .who, .help-call .answers { flex: 1 0 100% } .help-call .answers { justify-content: space-between } .close-help { color: var(--red); border-color: var(--red-edge) } .close-help:hover:not(:disabled) { background: var(--red-soft); border-color: var(--red) }
 /* Ongoing request: the orange of the call, as the trainer sees it. */
-.help { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 234px } .help[data-on=true]:not(:disabled) { background: var(--amber-soft); border-color: var(--amber-edge); color: var(--amber) } .help[data-on=true]:hover:not(:disabled) { background: var(--amber-hover); border-color: var(--amber) }
+.help { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 256px } .help[data-on=true]:not(:disabled) { background: var(--amber-soft); border-color: var(--amber-edge); color: var(--amber) } .help[data-on=true]:hover:not(:disabled) { background: var(--amber-hover); border-color: var(--amber) }
 .panel { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 24px }
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 8px 8px; font-size: 13.500px; color: var(--muted) }
 .panel-tools { display: flex; gap: 5px; margin: 0 0 12px } .panel-tools .note { flex: 1; align-self: center; margin-left: 6px; font-size: 13.500px; color: var(--muted) } .panel-tools button:not(.icon-button) { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 7px; font-size: 13px } .panel-tools button.add { flex: none }
@@ -245,6 +265,8 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .icon-button:hover:not(:disabled) { border-color: transparent; background: var(--accent-soft); color: var(--accent-strong) }
 .nb-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px } .kernel-tools { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--wash); border: 1px solid var(--line) }
 .kernel-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-color: transparent; background: none } .kernel-tools .icon { color: var(--accent) }
+/* A file with little room, next to an open sidebar: icons alone, and above a cell only the buttons that fit: the others have a key. */
+.nb-head { container-type: inline-size } @container (max-width: 440px) { .kernel-tools button { gap: 0; padding: 6px 12px; font-size: 0 } }
 .kernel-tools button:hover:not(:disabled) { background: var(--paper); border-color: var(--line-strong) }
 .nb-side > .kernel { display: block; width: 0; min-width: 100%; height: 20px; margin-top: 4px; line-height: 20px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .kernel[data-status=idle] { color: var(--green-text) } .kernel[data-status=busy], .kernel[data-status=loading] { color: var(--amber) }
@@ -299,7 +321,8 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .cm-signature b { color: var(--accent-strong) }
 .cm-completionInfo .signature { white-space: pre-wrap; font: 12.5px/1.5 var(--mono); color: var(--accent-strong); overflow-wrap: anywhere }
 .cm-completionInfo .doc { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--muted) }
-.cell-tools { position: absolute; right: 8px; top: -13px; display: none; gap: 4px; z-index: 2 }
+.cell-tools { position: absolute; left: 0; right: 8px; top: -13px; height: 27px; display: none; justify-content: flex-end; gap: 4px; z-index: 2; container-type: inline-size; pointer-events: none } .cell-tools button { pointer-events: auto }
+@container (max-width: 385px) { .cell-tools .format { display: none } } @container (max-width: 275px) { .cell-tools .turn { display: none } }
 .cell-tools button { font-size: 12.500px; padding: 2px 9px; box-shadow: var(--shadow) }
 .cell:hover .cell-tools, .cell:focus-within .cell-tools { display: flex }
 .outputs > * { margin: 6px 0 0; max-width: 100% }
@@ -310,14 +333,16 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .prompt input { font: inherit; flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--paper); color: var(--ink) }
 .picture { max-width: 1200px; margin: 0 auto; color: var(--muted) }
 .file-view { max-width: 1200px; margin: 0 auto } .file-view .cell { display: block }
-/* The minimum height is that of the text, not of the frame: a click anywhere in an empty file puts the cursor there. */
-.file-view .cm-content, .file-view .cm-gutter { min-height: 34vh }
 /* Python file: two tiles. That of the file, like any other, where the editor takes the space and scrolls inside its frame, then that of the terminal, at the bottom of the window.
    The first one is made of several elements, which share its edge. */
 .workspace:has(> .program) { display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: none }
 .workspace:has(> .program) > :is(.everyone, .nb-head) { position: static; flex: none; margin: 0; border-inline: var(--edge) } .workspace:has(> .program) > :first-child { border-top: var(--edge); border-radius: var(--radius) var(--radius) 0 0 }
 .program { flex: 1; min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 18px 28px 14px; border: var(--edge); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper) }
-.script :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } .script > .cell { max-width: 1200px; margin: 0 auto } .script .cm-scroller { overflow: auto } .script.file-view :is(.cm-content, .cm-gutter) { min-height: 100% }
+/* The minimum height is that of the text, not of the frame: a click anywhere in an empty file puts the cursor there. */
+:is(.script, .text-file) :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } :is(.script, .text-file) > .cell { max-width: 1200px; margin: 0 auto } :is(.script, .text-file) .cm-scroller { overflow: auto } .file-view:is(.script, .text-file) :is(.cm-content, .cm-gutter) { min-height: 100% }
+/* Text file: a single tile, where the editor takes the space and scrolls inside its frame too. */
+.workspace:has(> .text-file) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 } .workspace:has(> .text-file) > :is(.everyone, .nb-head) { position: static; flex: none }
+.text-file { flex: 1; min-height: 0; width: 100%; max-width: none; padding-bottom: 14px }
 .run-file { display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0 } .run-file:not(:disabled) { color: var(--accent) }
 .terminal { position: relative; flex: none; display: flex; flex-direction: column; height: var(--terminal, 256px); max-height: 70%; margin-top: var(--gap); border: var(--edge); border-radius: var(--radius); background: var(--paper) }
 .terminal[data-folded=true] { height: auto } .terminal[data-folded=true] .terminal-screen { display: none } .terminal[data-folded=true] .terminal-head .icon-button:last-child .icon { transform: rotate(180deg) }
@@ -343,13 +368,8 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .markdown code { font-family: var(--mono); font-size: .9em }
 .markdown table { border-collapse: collapse } .markdown th, .markdown td { border: 1px solid var(--line-strong); padding: 5px 11px }
 
-@media (max-width: 1040px) {
-  .top { display: flex; flex-wrap: wrap } .top-start { flex: 1 1 320px } .top-end { margin-left: auto; flex-wrap: wrap }
-}
+/* The sidebar stays on the left at any width: it is opened to choose a file, then folded to get more space. */
 @media (max-width: 760px) {
-  .layout { grid-template: auto auto auto 1fr / 1fr; grid-template-areas: "top" "notice" "side" "work" }
-  .resizer { display: none }
-  .sidebar { max-height: 34vh; margin: var(--gap) var(--gap) 0 }
   .workspace { padding: 0 14px 40vh } .nb-head { margin-inline: -14px; padding-inline: 14px } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }

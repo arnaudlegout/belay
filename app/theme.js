@@ -8,15 +8,17 @@ const buttons = []
 
 export const scheme = () => (root.dataset.theme === 'dark' ? 'dark' : 'light')
 
+export function switchTheme() {
+  localStorage[KEY] = scheme() === 'dark' ? 'light' : 'dark'
+  show()
+}
+
 const ICONS = `<span class="knob"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.500" fill="currentColor"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.500 12H22M4.900 4.900l1.800 1.800M17.300 17.300l1.800 1.800M19.100 4.900l-1.800 1.800M6.700 17.300l-1.800 1.800"/></svg>
 <svg class="moon" viewBox="0 0 24 24"><path fill="currentColor" d="M20 14.200A8.300 8.300 0 0 1 9.800 4a8.300 8.300 0 1 0 10.200 10.200z"/></svg></span>`
 /** Small switch: a sun on the left, a moon on the right. The choice is remembered by the browser. */
 export function themeSwitch() {
   const name = t('Mode sombre', 'Dark mode')
-  const button = h('button', {className: 'theme', role: 'switch', title: name, ariaLabel: name, innerHTML: ICONS, onclick: () => {
-    localStorage[KEY] = scheme() === 'dark' ? 'light' : 'dark'
-    show()
-  }})
+  const button = h('button', {className: 'theme', role: 'switch', title: name, ariaLabel: name, innerHTML: ICONS, onclick: switchTheme})
   buttons.push(button)
   show()
   return button

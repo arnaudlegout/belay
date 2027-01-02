@@ -337,6 +337,10 @@ const ICONS = {
   folder: svg('<path d="M3.500 7.500a2 2 0 0 1 2-2h3.700l2.300 2.500h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>', 16),
   hand: svg('<path d="M8 13V6.500a1.500 1.500 0 0 1 3 0V11M11 11V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v6M17 10.500a1.500 1.500 0 0 1 3 0V15c0 3.600-2.600 6-6 6h-1c-2.500 0-4.100-1.100-5.400-3l-2.800-4.200c-.9-1.500 1-2.900 2.200-1.700L8 13.500"/>', 16),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  done: svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>', 17),
+  link: svg('<path d="M10 14a4 4 0 0 0 5.700 0l3.100-3.100a4 4 0 0 0-5.700-5.700L12 6.300M14 10a4 4 0 0 0-5.700 0l-3.100 3.100a4 4 0 0 0 5.700 5.700L12 17.700"/>', 17),
+  evaluation: svg('<rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5a3 2 0 0 1 6 0M8.500 13l2.300 2.300 4.700-4.700"/>', 17),
+  disk: svg('<path d="M4.500 4.500h12l3 3v12h-15zM8 4.500v5h7v-5M8 19.500v-6h8v6"/>', 16),
   keyboard: svg('<rect x="2.500" y="6" width="19" height="12.500" rx="2"/><path d="M6.500 10h.01M10.200 10h.01M13.800 10h.01M17.500 10h.01M6.500 14.500h.01M17.500 14.500h.01M10 14.500h4"/>', 20),
   runAll: svg('<path d="M5 6v12l7.500-6zM13 6v12l7.500-6z"/>', 15),
   play: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z"/></svg>',
@@ -503,10 +507,6 @@ function languageButton() {
 
 /** What each one chooses for themselves: the theme and the language. */
 export const settings = (className = '') => h('span', {className: ('settings ' + className).trim()}, themeSwitch(), languageButton())
-
-/** Title bar in three parts, the middle one centred in the page, and the theme and language at the far right. */
-export const topBar = (className, start, middle, end) => h('header', {className: ('top ' + className).trim()},
-  h('div', {className: 'top-start'}, start), h('div', {className: 'top-middle'}, middle), h('div', {className: 'top-end'}, end, settings()))
 
 /** Button (and Ctrl+B) that folds the sidebar; the choice is kept from one visit to the next. */
 export function sidebarToggle() {

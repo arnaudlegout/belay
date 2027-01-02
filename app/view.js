@@ -336,6 +336,11 @@ export class TextView {
     this.find = () => ({el: cell, editor: this.editor})
   }
 
+  /** As for a Python file: the editor scrolls, and the title stays above its scrollbar. */
+  get scroller() {
+    return this.editor.scrollDOM
+  }
+
   destroy() {
     this.editor.destroy()
     this.el.remove()
@@ -350,7 +355,7 @@ class CellView {
     const ro = notebook.readOnly, {script} = notebook // a Python file has its buttons at the top of the page
     this.count = h('span', {className: 'count'})
     this.runButton = h('button', {className: 'run', title: t('Exécuter (Maj+Entrée)', 'Run (Shift+Enter)'), ariaLabel: t('Exécuter la cellule', 'Run the cell'), onclick: () => notebook.runCell(cell, false)}, icon('play'))
-    this.typeButton = h('button', {onclick: () => notebook.setType(cell, cell.get('type') === 'code' ? 'markdown' : 'code')})
+    this.typeButton = h('button', {className: 'turn', onclick: () => notebook.setType(cell, cell.get('type') === 'code' ? 'markdown' : 'code')})
     this.main = h('div', {className: 'editor'})
     this.outputs = h('div', {className: 'outputs', tabIndex: -1})
     this.prompt = h('div', {className: 'prompt', hidden: true})

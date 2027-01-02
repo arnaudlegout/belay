@@ -1,5 +1,5 @@
 import {openStore} from './store.js'
-import {h, download, soon, textNode} from './dom.js'
+import {h, download, soon} from './dom.js'
 import {openLink} from './link.js'
 import {Kernel} from './kernel.js'
 import {Terminal} from './terminal.js'
@@ -7,7 +7,8 @@ import {Workspace} from './workspace.js'
 import {annotate, cellsOf, fileName, fileOf, isEmpty, isPlain, isScript, loadIpynb, makeCell, newId, contentOf, digest, keepExtension, titleOf, toIpynb, trackChanges} from './notebook.js'
 import {preload} from './preload.js'
 import {Blobs, FileTree, MAX_FILE, byTitle, hashOf, notebookPath, oldFiles, pathIn, placeOf, sizeText, withParents} from './files.js'
-import {HIDDEN, addButton, addItems, askFiles, askNew, askWhere, choose, editInPlace, icon, iconButton, lock, logo, menu, pickFiles, renameOnClick, screenMemory, sidebarToggle, sidebarResizer, sideTabs, topBar, whilePressed} from './ui.js'
+import {HIDDEN, addButton, addItems, askFiles, askNew, askWhere, choose, editInPlace, icon, iconButton, lock, logo, menu, pickFiles, renameOnClick, screenMemory, sidebarToggle, sidebarResizer, sideTabs, whilePressed} from './ui.js'
+import {setSized, sized, topBar} from './bar.js'
 import {fileSafe, unique, zip} from './zip.js'
 import {relays, turn} from './config.js'
 import {canOpen, opensAlone, save as saveFile, toOpen} from './open.js'
@@ -46,8 +47,8 @@ export async function startLearner(app, {id, secret, teacher}) {
   })
   tabs.select(me.live.length && !me.notebooks.some(n => !n.evaluation) ? 'live' : 'own')
   const heading = h('h1')
-  const nameTag = h('span', {className: 'me', title: t('Votre nom pour cette formation. Seul votre formateur peut le changer.', 'Your name for this course. Only your trainer can change it.')})
-  const state = h('span', {className: 'connection', role: 'status'})
+  const nameTag = h('span', {className: 'me'})
+  const stateText = sized(''), state = h('span', {className: 'connection', role: 'status'}, stateText)
   const own = new Map()
   const live = new Map() // trainer's files: a read-only copy, kept after the course
   let following = new Set() // those being shown right now
@@ -678,9 +679,9 @@ export async function startLearner(app, {id, secret, teacher}) {
   }
 
   const waiting = h('main', {className: 'home', role: 'status'})
-  const brand = () => h('span', {className: 'brand'}, logo(), 'Belay')
+  const brand = () => h('span', {className: 'brand'}, logo(), h('span', {}, 'Belay'))
   const access = h('div', {className: 'access'})
-  const closedBar = topBar('', [brand()], [access], []) // after a removal: neither course name nor content
+  const closedBar = topBar('', [brand()], [access], [], {steps: ['state', 'brand', 'title']}) // after a removal: neither course name nor content
   function drawWaiting() {
     document.title = 'Belay'
     const [title, text] = removed ? [t('Accès retiré', 'Access withdrawn'), t('Le formateur vous a retiré de cette formation. Votre travail est conservé dans ce navigateur. Pour revenir, cliquez sur « Redemander l’accès », en haut de cette page.', 'The trainer has removed you from this course. Your work is kept in this browser. To come back, click “Ask for access again”, at the top of this page.')]
@@ -690,25 +691,28 @@ export async function startLearner(app, {id, secret, teacher}) {
       : [t('En attente du formateur', 'Waiting for the trainer'), t('Votre demande lui parviendra dès qu’il sera connecté. Gardez cette page ouverte.', 'Your request will reach them as soon as they are connected. Leave this page open.')]
     waiting.replaceChildren(h('h1', {}, title), h('p', {className: 'lead'}, text), h('p', {className: 'hint'}, t(`Vous vous présentez sous le nom de ${me.name}.`, `You are introducing yourself as ${me.name}.`)))
     if (returning) access.replaceChildren(h('span', {className: 'me'}, me.name), refused
-      ? h('button', {className: 'ask-again', title: t('Envoie une nouvelle demande à votre formateur', 'Sends a new request to your trainer'), onclick: askAgain}, removed ? t('Accès retiré', 'Access withdrawn') : t('Accès refusé', 'Access declined'), h('strong', {}, t('Redemander l’accès', 'Ask for access again')))
-      : h('span', {className: 'connection'}, connected ? t('En attente de l’accord du formateur', 'Waiting for the trainer’s approval') : t('Formateur non connecté', 'Trainer not connected')))
+      ? h('button', {className: 'ask-again', title: t('Envoie une nouvelle demande à votre formateur', 'Sends a new request to your trainer'), onclick: askAgain}, sized(removed ? t('Accès retiré', 'Access withdrawn') : t('Accès refusé', 'Access declined')), h('strong', {}, t('Redemander l’accès', 'Ask for access again')))
+      : h('span', {className: 'connection'}, connected ? sized(t('En attente de l’accord du formateur', 'Waiting for the trainer’s approval'), t('En attente', 'Waiting')) : sized(t('Formateur non connecté', 'Trainer not connected'), t('Non relié', 'Not connected'))))
   }
 
   function draw() {
     if (!me.admitted) return drawWaiting()
     if (workspace.key?.startsWith('live/')) workspace.setContext(workspace.key, liveContext(workspace.key.slice(5)))
     if (evaluation() && workspace.key === 'own/' + evaluation().id) workspace.setContext(workspace.key, evaluationContext())
-    heading.textContent = me.title
-    nameTag.textContent = me.name
+    put(heading, 'textContent', me.title)
+    put(heading, 'title', me.title)
+    put(nameTag, 'textContent', me.name)
+    put(nameTag, 'title', t(`${me.name} : votre nom pour cette formation. Seul votre formateur peut le changer.`, `${me.name}: your name for this course. Only your trainer can change it.`))
     document.title = `${me.name} · ${me.title} · Belay`
     state.dataset.on = String(welcomed)
-    put(state, 'title', welcomed ? '' : t('Votre travail est enregistré dans ce navigateur.', 'Your work is saved in this browser.'))
-    put(state, 'textContent', welcomed ? t('Relié au formateur', 'Connected to the trainer')
-      : refused ? t('Le formateur a refusé l’accès', 'The trainer has declined access')
-      : connected ? t('En attente de l’accord du formateur', 'Waiting for the trainer’s approval')
-      : blocked ? t('Connexion impossible, nouvel essai', 'Connection impossible, trying again')
-      : t('Formateur non connecté', 'Trainer not connected'))
-    help.replaceChildren(...(hand ? [icon('hand'), textNode(t('Annuler la demande d’aide', 'Cancel the request for help'))] : [textNode(t('Demander de l’aide au formateur', 'Ask the trainer for help'))]))
+    const [link, brief] = welcomed ? [t('Relié au formateur', 'Connected to the trainer'), t('Relié', 'Connected')]
+      : refused ? [t('Le formateur a refusé l’accès', 'The trainer has declined access'), t('Refusé', 'Declined')]
+      : connected ? [t('En attente de l’accord du formateur', 'Waiting for the trainer’s approval'), t('En attente', 'Waiting')]
+      : blocked ? [t('Connexion impossible, nouvel essai', 'Connection impossible, trying again'), t('Nouvel essai', 'Trying again')]
+      : [t('Formateur non connecté', 'Trainer not connected'), t('Non relié', 'Not connected')]
+    setSized(stateText, link, brief)
+    put(state, 'title', welcomed ? link : t(() => `${link}. Votre travail est enregistré dans ce navigateur.`, () => `${link}. Your work is saved in this browser.`))
+    setSized(helpText, ...(hand ? [t('Annuler la demande d’aide', 'Cancel the request for help'), t('Annuler', 'Cancel')] : [t('Demander de l’aide au formateur', 'Ask the trainer for help'), t('Formateur', 'Trainer')]))
     help.dataset.on = String(Boolean(hand))
     const [kind, nb] = (workspace.key ?? '').split('/'), shown = (kind === 'live' ? me.live : me.notebooks).find(n => n.id === nb)
     put(help, 'title', !welcomed ? t('Possible dès que votre formateur est connecté.', 'Available as soon as your trainer is connected.')
@@ -739,18 +743,20 @@ export async function startLearner(app, {id, secret, teacher}) {
     if (focus) [...sidebar.querySelectorAll('[data-focus]')].find(b => b.dataset.focus === focus)?.focus()
   }
 
-  const help = h('button', {className: 'help', onclick: () => {
+  const helpText = sized(''), help = h('button', {className: 'help', onclick: () => {
     const [kind, nb] = (workspace.key ?? '').split('/')
     hand = hand ? null : {[kind === 'live' ? 'live' : 'nb']: nb}
     tellHand()
     draw()
-  }})
-  const evaluate = h('button', {hidden: true, onclick: () => show('own', evaluation().id)}, t('Évaluer la formation', 'Evaluate the course'))
+  }}, icon('hand'), helpText)
+  const EVALUATE = t('Évaluer la formation', 'Evaluate the course')
+  const evaluate = h('button', {className: 'evaluate', hidden: true, title: EVALUATE, onclick: () => show('own', evaluation().id)}, icon('evaluation'), sized(EVALUATE, t('Évaluer', 'Evaluate')))
   await Promise.all([blobs.ready, ...me.notebooks.map(n => openOwn(n)), ...me.live.map(openLive)])
   await adoptOldFiles()
   setOpened()
   const page = h('div', {className: 'layout'},
-    topBar('', [sidebarToggle(), brand(), heading], [nameTag, state], [evaluate, help]),
+    topBar('', [sidebarToggle(), brand(), heading], [nameTag, state], [evaluate, help],
+      {steps: ['state', 'help', 'brand', 'title', 'evaluate', 'dot', 'form']}),
     sidebar, sidebarResizer(sidebar), workspace.el)
 
   // On reload, or once accepted again, the page is back as it was left.

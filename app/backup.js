@@ -5,7 +5,7 @@ import {Y} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
 import {Blobs, hashOf} from './files.js'
 import {opened, watch} from './store.js'
-import {iconButton} from './ui.js'
+import {icon, iconButton} from './ui.js'
 import {put, t} from './lang.js'
 
 const EVERY = 10_000 // ms between two backups; more if they are slow
@@ -303,19 +303,19 @@ export function follow({session, blobs, hashes}) {
   function tick() {
     if (running) return running
     clearTimeout(timer)
+    // Left here, not inside the function below: without any await, it would end before `running` is set, and nothing would ever be saved.
+    if (!backup.enabled || !backup.granted) return void (timer = setTimeout(tick, EVERY))
     const start = performance.now()
     return (running = (async () => {
-      if (backup.enabled && backup.granted) {
-        try {
-          await save()
-          tell({state: '', savedAt: Date.now()})
-        } catch (e) {
-          console.warn('backup', e)
-          index = null
-          folder = null
-          if (e.name === 'NotAllowedError') await checkPermission()
-          tell({state: e.name === 'NotFoundError' ? 'gone' : 'failed'})
-        }
+      try {
+        await save()
+        tell({state: '', savedAt: Date.now()})
+      } catch (e) {
+        console.warn('backup', e)
+        index = null
+        folder = null
+        if (e.name === 'NotAllowedError') await checkPermission()
+        tell({state: e.name === 'NotFoundError' ? 'gone' : 'failed'})
       }
       running = null
       timer = setTimeout(tick, Math.max(EVERY, 20 * (performance.now() - start)))
@@ -355,6 +355,33 @@ export function backupBox() {
   refresh()
   return el
 }
+
+/** The same in a tight title bar: only the time of the last backup or, in red, a button to deal with what prevents it. */
+export function backupTime() {
+  const text = h('span'), button = h('button', {onclick: () => enable().catch(e => alert(e.message))}, icon('disk'), text)
+  const el = h('span', {className: 'saved-at'}, button)
+  const refresh = () => {
+    const {enabled, granted, state, savedAt, directory} = backup, fine = enabled && granted && !STATES[state]
+    const clock = locale => new Date(savedAt).toLocaleTimeString(locale, {hour: '2-digit', minute: '2-digit'})
+    put(text, 'textContent', !enabled ? t('Non sauvegardé', 'Not backed up') : !granted ? t('À autoriser', 'To be allowed') : state === 'failed' ? t('Échec', 'Failed') : state === 'gone' ? t('Introuvable', 'Not found')
+      : savedAt ? t(clock('fr'), clock('en-GB')) : '--:--')
+    button.disabled = fine || !supported
+    el.dataset.bad = String(!fine)
+    put(el, 'title', fine ? t(`Dernière sauvegarde automatique, dans le répertoire « ${directory.name} »`, `Last automatic backup, in the folder “${directory.name}”`)
+      : !supported ? t('Ce navigateur ne permet pas de garder une copie en dehors de son espace de stockage.', 'This browser cannot keep a copy outside its own storage.')
+      : !enabled ? t('La formation n’est gardée que dans ce navigateur. Cliquez pour activer la sauvegarde automatique.', 'The course is only kept in this browser. Click to turn on automatic backup.')
+      : !granted ? t('Cliquez pour autoriser Belay à écrire dans le répertoire de sauvegarde.', 'Click to allow Belay to write into the backup folder.')
+      : state === 'gone' ? t('Répertoire de sauvegarde introuvable. Cliquez pour le choisir.', 'Backup folder not found. Click to choose it.')
+      : t('La dernière sauvegarde a échoué. Cliquez pour réessayer.', 'The last backup failed. Click to try again.'))
+  }
+  listeners.add(refresh)
+  refresh()
+  return el
+}
+/** The switch, as a menu item. */
+export const backupItem = () => supported && (backup.enabled && backup.granted && backup.state !== 'gone'
+  ? [t('Désactiver la sauvegarde automatique', 'Turn off automatic backup'), disable, false, t(`Répertoire « ${backup.directory.name} »`, `Folder “${backup.directory.name}”`)]
+  : [t('Activer la sauvegarde automatique', 'Turn on automatic backup'), () => enable().catch(e => alert(e.message))])
 export const onBackup = f => listeners.add(f)
 
 /**

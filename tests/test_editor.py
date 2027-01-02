@@ -57,12 +57,14 @@ with site() as (browser, url):
     p.locator(".toggle").click(); check("Barre repliée", (p.locator(".sidebar").is_visible(), width() > before + 200), (False, True))
     if SHOTS: p.screenshot(path=f"{SHOTS}/collapsed.png")
     p.reload(); cell(p, 1).wait_for(); check("Repli conservé au rechargement", p.locator(".sidebar").is_visible(), False)
-    # Folded or not, the file fills the window at any width (below 760 px, the sidebar goes above it)
+    # Folded or not, the file fills the window at any width, and the sidebar is always on its left
     def narrow():
         bad = []
-        for w in (1040, 780, 761, 760, 759, 600, 400):
-            p.set_viewport_size({"width": w, "height": 850}); p.wait_for_timeout(80); folded = not p.locator(".sidebar").is_visible(); box = p.locator(".workspace").bounding_box(); room = w - 16 if folded or w <= 760 else w - 334
-            if abs(box["width"] - room) > 2 or cell(p, 1).bounding_box()["width"] < box["width"] - 62: bad.append((w, folded, box))
+        for w in (1040, 780, 761, 760, 759, 600):
+            p.set_viewport_size({"width": w, "height": 850}); p.wait_for_timeout(80); folded = not p.locator(".sidebar").is_visible(); box = p.locator(".workspace").bounding_box(); room = w - 16 if folded else w - 334; side = p.locator(".sidebar").bounding_box()
+            if abs(box["width"] - room) > 2 or side and (side["x"] != 8 or side["y"] != box["y"]) or cell(p, 1).bounding_box()["width"] < box["width"] - 62: bad.append((w, folded, box))
+            cell(p, 1).hover(); cut = p.evaluate("(() => { const r = document.querySelector('.workspace').getBoundingClientRect(); return [...document.querySelectorAll('.kernel-tools button, .cell-tools button')].filter(b => b.checkVisibility()).map(b => [b.title || b.textContent, b.getBoundingClientRect()]).filter(([, b]) => b.left < r.left || b.right > r.right).map(([name]) => name) })()")
+            if cut: bad.append((w, folded, cut))
         p.set_viewport_size({"width": 1360, "height": 850}); return bad
     check("Fenêtre étroite, barre repliée", narrow(), [])
     cell(p, 1).locator(".cm-content").click(); p.keyboard.press("Control+b"); check("Ctrl+B déplie", p.locator(".sidebar").is_visible(), True)

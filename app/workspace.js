@@ -113,6 +113,7 @@ export class Workspace {
     this.view = new (image ? ImageView : text ? TextView : script ? ScriptView : NotebookView)(nb.doc, {title: nb.title, load: nb.load, awareness: nb.awareness, readOnly: nb.readOnly, controls: nb.controls, onFocus: nb.onFocus, onHelp: showShortcuts})
     this.statusEl = script ? this.view.terminal.status : h('span', {className: 'kernel', role: 'status'})
     const c = !text && !image && nb.controls
+    const tool = (name, label, onclick) => h('button', {title: label, onclick}, icon(name), label) // only the icon if the file has little room
     this.fill(
       h('header', {className: 'nb-head'},
         h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock(),
@@ -123,9 +124,9 @@ export class Workspace {
           h('button', {onclick: () => this.view.format(), title: t('Remettre le code au propre (Échap, puis F)', 'Tidy up the code (Esc, then F)')}, t('Mettre en forme', 'Format')), this.runButton()),
         c && !script && h('div', {className: 'nb-side'}, h('div', {className: 'nb-tools'},
           h('div', {className: 'kernel-tools', role: 'group', ariaLabel: 'Python'},
-            h('button', {onclick: () => this.view.runAll()}, icon('runAll'), t('Tout exécuter', 'Run all')),
-            h('button', {onclick: c.interrupt}, icon('stop'), t('Arrêter le calcul', 'Stop running')),
-            h('button', {onclick: () => confirm(t('Redémarrer Python ? Les variables seront perdues, pas le code.', 'Restart Python? The variables will be lost, not the code.')) && c.restart()}, icon('restart'), t('Redémarrer Python', 'Restart Python')))),
+            tool('runAll', t('Tout exécuter', 'Run all'), () => this.view.runAll()),
+            tool('stop', t('Arrêter le calcul', 'Stop running'), c.interrupt),
+            tool('restart', t('Redémarrer Python', 'Restart Python'), () => confirm(t('Redémarrer Python ? Les variables seront perdues, pas le code.', 'Restart Python? The variables will be lost, not the code.')) && c.restart()))),
           this.statusEl),
         text && !nb.readOnly && h('span', {className: 'kernel'}, t('Enregistré automatiquement', 'Saved automatically'))),
       this.view.el)

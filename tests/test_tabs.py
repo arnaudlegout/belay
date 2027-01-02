@@ -23,8 +23,8 @@ with site() as (browser, url):
     alice, bob = people.values(); step("apprenants prêts")
 
     title = lambda name: expect(prof.locator(".nb-head h2")).to_have_text(name, timeout=15_000)
-    # A Python file scrolls in its editor, above the terminal; the others scroll with the page.
-    FIND = "document.querySelector('.program .cm-scroller') ?? document.querySelector('.workspace')"
+    # A Python or text file scrolls in its editor; the others scroll with the page.
+    FIND = "document.querySelector(':is(.program, .text-file) .cm-scroller') ?? document.querySelector('.workspace')"
     where = lambda: prof.evaluate(f"({FIND}).scrollTop")
     def scroll(to):
         """Returns the place reached: an editor that measures its lines on the way may move it a little."""
@@ -35,7 +35,9 @@ with site() as (browser, url):
     def at(label, wanted): got = where(); check(label, abs(got - wanted) < 4, (got, wanted))
 
     for name in ("long", "outil.py", "notes.txt"):
-        act(prof, name, "Voir chez tous"); title(name); expect(prof.locator(".context")).to_contain_text("Copie de Alice"); a = scroll(1500)
+        act(prof, name, "Voir chez tous"); title(name)
+        if name != "long": seen = prof.evaluate("(() => { const page = document.querySelector('.workspace'), e = document.querySelector('.cm-scroller'), r = e.getBoundingClientRect(); return [page.scrollHeight - page.clientHeight, e.scrollHeight > e.clientHeight, r.top >= document.querySelector('.nb-head').getBoundingClientRect().bottom, r.bottom <= innerHeight] })()"); check(f"{name} : seul l’éditeur défile, sous le titre", seen == [0, True, True, True], seen)
+        expect(prof.locator(".context")).to_contain_text("Copie de Alice"); a = scroll(1500)
         tab("Bob", name); at(f"{name} : premier passage, au début", 0); b = scroll(700)
         tab("Alice", name); at(f"{name} : Alice au même endroit", a); tab("Bob", name); at(f"{name} : Bob au même endroit", b)
         if name == "long": nb = a, b

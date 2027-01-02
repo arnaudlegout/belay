@@ -22,6 +22,7 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 - **Notebooks** : un document Yjs par notebook, enregistré dans IndexedDB, importé et exporté en `.ipynb` (`app/notebook.js`). Les toutes dernières frappes sont aussi notées quand la page se ferme, pour ne rien perdre (`app/store.js`).
 - **Modèle de formation** : « Créer une formation préconfigurée » prépare `EspaceProf` (`notebook_prof.ipynb`, montré en direct aux apprenants, en lecture seule), `EspaceFormation` et `Exos` (contenu dans `app/template.js`). Une page intermédiaire (`app/setup.js`) propose d'importer le répertoire d'exercices, un fichier d'exemples du cours (distribué dans `EspaceFormation`) et le fichier d'évaluation, tous facultatifs.
 - **Barre de gauche** : deux onglets, « Notebooks » et « Apprenants » chez le formateur, « Mes notebooks » et « Formateur » chez l'apprenant (`sideTabs` dans `app/ui.js`). Les demandes d'aide et d'entrée s'affichent sous les onglets, quel que soit celui qui est ouvert. L'onglet « Apprenants » montre le nombre de connectés et d'appels ; un apprenant qui vient de partir passe en tête de liste. Le formateur, et lui seul, peut changer le nom d'un apprenant, par un double-clic ou F2 ; la page de l'apprenant le reprend tout de suite, ou à sa prochaine connexion. La poubelle à côté du nom retire un apprenant, après confirmation.
+- **Barre de titre** : toujours sur une seule ligne (`app/bar.js`). Quand la fenêtre est trop étroite pour tout montrer, le thème et la langue passent dans un menu « ⋯ », puis les textes raccourcissent, puis deviennent des icônes avec une infobulle. De la sauvegarde automatique, il reste l'heure de la dernière, ou un bouton rouge si elle ne se fait pas. Les évaluations restent visibles chez le formateur à toutes les largeurs. Une page web ne peut pas empêcher sa fenêtre de rétrécir : sous 600 pixels, elle garde cette largeur et défile de côté.
 - **Langues** : l'interface existe en français et en anglais. Le drapeau, à droite dans la barre de titre, passe à l'autre langue sans recharger la page : Python garde ses variables. Au premier passage, Belay est en français, quelle que soit la langue du navigateur ; le choix fait ensuite avec le drapeau est retenu dans ce navigateur. En préparant une formation préconfigurée, le formateur peut choisir l'anglais pour tous ses apprenants : le lien d'invitation finit alors par `.en`, et leur page s'ouvre en anglais dès la demande d'entrée, sauf pour qui a déjà choisi avec le drapeau. Formateur et apprenants choisissent chacun la leur. Dans le code, les deux textes sont écrits côte à côte, `t('Ouvrir', 'Open')` (`app/lang.js`), et se modifient toujours ensemble. Le terminal, Python et les commentaires du code sont toujours en anglais.
 - **Mode clair et mode sombre** : l'interrupteur à droite dans la barre de titre, à côté du drapeau (en haut à droite des pages sans barre), passe de l'un à l'autre sans recharger. Clair à la première visite ; le choix est ensuite retenu dans ce navigateur, et chacun a le sien. Les couleurs du mode sombre s'inspirent du thème Dark+ de VS Code. Toutes sont au début de `app/style.css`, chacune avec ses deux valeurs, `light-dark(claire, sombre)` ; l'interrupteur est dans `app/theme.js`, la coloration du code dans `app/highlight.js`. Ce qui a été fait pour une page blanche le reste : une figure garde son fond blanc, un tableau HTML colorié garde ses couleurs, et un texte colorié dans une cellule de texte est éclairci s'il le faut.
 - **Rechargement** : chacun retrouve sa page comme il l'a laissée : onglet, fichier ouvert (« Voir chez tous » et « Voir tous » compris), endroit dans le fichier, curseur, répertoires repliés (`screenMemory` dans `app/ui.js`, `goBack` dans `app/workspace.js`). C'est noté dans ce navigateur quand la page se ferme, donc aussi valable d'un jour à l'autre. Un grand fichier attend un clic pour se rouvrir. Python, lui, repart à neuf.
@@ -48,6 +49,20 @@ Entre Chrome et Firefox sur une même machine, la connexion peut échouer. Les n
 - **Liaison** : WebRTC avec Trystero (`app/link.js`). Le formateur est actif et les apprenants passifs, donc ils ne se connectent jamais entre eux. Les relais publics Nostr servent seulement à la mise en relation, avec des messages chiffrés.
 - **Sauvegarde automatique** : dans Chrome et Edge (Firefox ne le permet pas : Belay y fonctionne, avec un avertissement), un interrupteur écrit les formations dans un répertoire du disque choisi une fois pour toutes (`app/backup.js`). Toutes les 10 secondes, seuls les notebooks modifiés sont réécrits. Le bandeau rouge « pas de sauvegarde » se ferme définitivement par sa croix ; une sauvegarde activée mais en panne reste toujours signalée. Une formation effacée du navigateur réapparaît à l'accueil, et « Restaurer des formations perdues » reprend d'un coup toutes celles qui manquent, au besoin dans un autre répertoire (un répertoire sans formation n'est jamais retenu). On peut aussi lui montrer le répertoire d'une seule formation : elle est restaurée, mais la sauvegarde automatique demande le répertoire qui les réunit toutes ; la supprimer dans Belay supprime sa sauvegarde.
 - **Cache** : le service worker (`sw.js`) garde l'application et l'environnement Python pour les visites suivantes.
+
+## Taille d'écran
+
+Belay est fait pour un ordinateur, pas pour un smartphone. Largeur de la fenêtre du navigateur, en pixels, avec le zoom à 100 % :
+
+| Largeur | Ce que l'on obtient |
+|---|---|
+| **1366 et plus** | Idéal : tout est visible dans la barre de titre, sans menu, et une ligne de code montre au moins 106 caractères, barre de gauche ouverte. |
+| **1200** | Confortable : 86 caractères par ligne de code, barre de gauche ouverte. Le thème et la langue passent dans le menu « ⋯ ». |
+| **800 à 1200** | Correct en repliant la barre de gauche (Ctrl+B) une fois le fichier choisi : de 76 à 125 caractères. Barre ouverte, il n'en reste que 37 à 86. |
+| **600 à 800** | Minimum : barre de gauche repliée, de 57 à 76 caractères. Barre ouverte, il y a juste la place de choisir un fichier. |
+| **Moins de 600** | Non prévu : la page garde 600 pixels de large et défile de côté. |
+
+Ces largeurs sont celles que voit le navigateur, après la mise à l'échelle de Windows ou de macOS : un écran de 1920 pixels réglé à 125 % en offre 1536, et à 150 %, 1280. Un zoom du navigateur les réduit de la même façon. Un nom de formation ou d'apprenant plus long fait apparaître le menu un peu plus tôt. Mesures faites avec « Python pour la data science » et un prénom de 15 lettres ; à refaire si la mise en page change.
 
 ## Confidentialité
 
@@ -99,6 +114,7 @@ Ils pilotent Chrome et passent par les vrais relais publics :
     uv run --with playwright python tests/test_reload.py
     uv run --with playwright python tests/test_tabs.py
     uv run --with playwright python tests/test_language.py
+    uv run --with playwright python tests/test_bar.py
     uv run --with playwright python tests/test_theme.py
     uv run --with playwright python tests/test_theme_live.py
 
