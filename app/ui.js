@@ -3,6 +3,7 @@ import {h, download} from './dom.js'
 import {sizeText} from './files.js'
 import {keepExtension, withExtension} from './notebook.js'
 import {Words, both, put, switchLanguage, t} from './lang.js'
+import {themeSwitch} from './theme.js'
 
 /** Belay's rope knot; the same drawing is the tab icon in index.html. */
 export const logo = () => h('span', {className: 'logo', ariaHidden: 'true', innerHTML: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#3550e0"/><g fill="none" stroke-width="3.400" stroke-linecap="round"><path d="M10 26c0-8 12-8 12-15a6 6 0 0 0-12 0" stroke="#fff"/><path d="M10 11c0 7 12 7 12 15" stroke="#3550e0" stroke-width="7"/><path d="M10 11c0 7 12 7 12 15" stroke="#ff9a6e"/></g></svg>'})
@@ -495,14 +496,17 @@ export function sidebarResizer(sidebar) {
 const FLAGS = `<svg class="to-fr" viewBox="0 0 60 40"><path fill="#fff" d="M0 0h60v40H0z"/><path fill="#0055a4" d="M0 0h20v40H0z"/><path fill="#ef4135" d="M40 0h20v40H40z"/></svg>
 <svg class="to-en" viewBox="0 0 60 40"><path fill="#012169" d="M0 0h60v40H0z"/><path d="m0 0 60 40M60 0 0 40" stroke="#fff" stroke-width="8"/><path d="m0 0 60 40M60 0 0 40" stroke="#c8102e" stroke-width="3"/><path d="M30 0v40M0 20h60" stroke="#fff" stroke-width="13"/><path d="M30 0v40M0 20h60" stroke="#c8102e" stroke-width="8"/></svg>`
 /** Shows the flag of the other language (style.css picks it) and is named in that language, for those who do not read this one. */
-export const languageButton = (className = '') => {
+function languageButton() {
   const name = t('Switch to English', 'Passer en français')
-  return h('button', {className: ('language ' + className).trim(), title: name, ariaLabel: name, innerHTML: FLAGS, onclick: switchLanguage})
+  return h('button', {className: 'language', title: name, ariaLabel: name, innerHTML: FLAGS, onclick: switchLanguage})
 }
 
-/** Title bar in three parts, the middle one centred in the page, and the language at the far right. */
+/** What each one chooses for themselves: the theme and the language. */
+export const settings = (className = '') => h('span', {className: ('settings ' + className).trim()}, themeSwitch(), languageButton())
+
+/** Title bar in three parts, the middle one centred in the page, and the theme and language at the far right. */
 export const topBar = (className, start, middle, end) => h('header', {className: ('top ' + className).trim()},
-  h('div', {className: 'top-start'}, start), h('div', {className: 'top-middle'}, middle), h('div', {className: 'top-end'}, end, languageButton()))
+  h('div', {className: 'top-start'}, start), h('div', {className: 'top-middle'}, middle), h('div', {className: 'top-end'}, end, settings()))
 
 /** Button (and Ctrl+B) that folds the sidebar; the choice is kept from one visit to the next. */
 export function sidebarToggle() {

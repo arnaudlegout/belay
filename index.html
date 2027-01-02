@@ -9,6 +9,8 @@
   <link rel="preload" as="font" type="font/woff2" href="vendor/figtree/figtree.woff2" crossorigin>
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="app/style.css">
+  <!-- Before the first display, so that a dark page never starts with a white flash; the rest is in app/theme.js. -->
+  <script>document.documentElement.dataset.theme = localStorage['belay:theme'] === 'dark' ? 'dark' : 'light'</script>
   <script type="module" src="app/main.js"></script>
 </head>
 <body><div id="app"><noscript>Belay a besoin de JavaScript. Belay needs JavaScript.</noscript></div></body>

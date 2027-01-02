@@ -7,12 +7,12 @@ import {forgetPending} from './store.js'
 import {authorize, backup, backupBox, browserName, enable, eraseDocs, eraseSaved, forgetDate, lostNotebooks, modifiedAt, onBackup, pickBackup, ready, repair, restore, saved, savedAlone, supported} from './backup.js'
 import {Blobs} from './files.js'
 import {setupPage} from './setup.js'
-import {SCREEN, languageButton, logo} from './ui.js'
+import {SCREEN, logo, settings} from './ui.js'
 import {FOLDERS} from './template.js'
 import {countEn, countFr, put, setUsual, t} from './lang.js'
 
 const app = document.getElementById('app')
-document.body.append(languageButton('corner')) // for the pages without a title bar
+document.body.append(settings('corner')) // for the pages without a title bar
 
 async function isolate() {
   if (self.crossOriginIsolated || !navigator.serviceWorker) return

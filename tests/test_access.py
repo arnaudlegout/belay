@@ -34,7 +34,7 @@ with site() as (browser, url):
     if SHOTS: mallory.screenshot(path=f"{SHOTS}/waiting.png")
     mallory.reload(); prof.wait_for_timeout(4000); request.wait_for(timeout=45_000); sent, found = nothing("après rechargement"); assert not sent and not found
     # Her page only shows a message, and nothing is downloaded
-    expect(mallory.get_by_role("heading")).to_have_text("En attente d’acceptation"); assert mallory.locator("button:not(.language), .sidebar, .top").count() == 0 and mallory.title() == "Belay"
+    expect(mallory.get_by_role("heading")).to_have_text("En attente d’acceptation"); assert mallory.locator("button:not(.language, .theme), .sidebar, .top").count() == 0 and mallory.title() == "Belay"
     outside = [u for u in asked if not u.startswith((url, "data:", "blob:"))]; assert not outside, outside[:3]; step("inconnu : page d'attente, rien reçu, rien téléchargé")
 
     # A second stranger waits while the first one is accepted: everything goes to her only

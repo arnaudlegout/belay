@@ -490,7 +490,7 @@ export async function startTeacher(app, session, setup) {
     if (!opening.has(key)) opening.set(key, (async () => {
       const {doc, erase} = await openDoc('u/' + key)
       const share = link.share('u/' + key, doc, {peers: () => (online.has(uid) ? [uid] : []), canWrite: from => from === uid})
-      share.awareness.setLocalStateField('user', {name: TRAINER, color: '#b4530a', colorLight: '#b4530a33'})
+      share.awareness.setLocalStateField('user', {name: TRAINER, color: 'light-dark(#b4530a, #c8661c)', colorLight: 'light-dark(#b4530a33, #c8661c2e)'})
       const r = {doc, erase, share, status: {status: 'off', detail: online.has(uid) ? '' : t('Apprenant déconnecté', 'Learner disconnected')}}
       let timer
       doc.on('update', () => (timer ??= setTimeout(() => ((timer = null), draw()), 300)))
@@ -521,7 +521,7 @@ export async function startTeacher(app, session, setup) {
     nb.kernel = new (isScript(doc) || /\.py$/i.test(n.title) ? Terminal : Kernel)(doc, (status, detail) => workspace.setStatus('prof/' + n.id, (nb.status = {status, detail})),
       {tree, cwd: () => pathIn(folderName(n.folder)), path: () => pathOf(n)})
     nb.share = link.share('live/' + n.id, doc, {peers: () => (n.live ? present() : []), canWrite: () => false})
-    nb.share.awareness.setLocalStateField('user', {name: TRAINER, color: '#b4530a', colorLight: '#b4530a33'})
+    nb.share.awareness.setLocalStateField('user', {name: TRAINER, color: 'light-dark(#b4530a, #c8661c)', colorLight: 'light-dark(#b4530a33, #c8661c2e)'})
     own.set(n.id, nb)
   }
 

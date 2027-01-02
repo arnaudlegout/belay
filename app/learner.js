@@ -222,7 +222,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     for (const nb of own.values()) introduce(nb)
     if (workspace.el.querySelector('.greeting')) greet()
   }
-  const introduce = nb => nb.share.awareness.setLocalStateField('user', {name: me.name, color: '#1f6f8b', colorLight: '#1f6f8b33'})
+  const introduce = nb => nb.share.awareness.setLocalStateField('user', {name: me.name, color: 'light-dark(#1f6f8b, #2a85a5)', colorLight: 'light-dark(#1f6f8b33, #2a85a533)'})
   const greet = () => workspace.empty(h('h2', {className: 'greeting'}, t(`Bonjour ${me.name}`, `Hello ${me.name}`)), h('p', {}, t('Vos notebooks apparaîtront ici dès que le formateur les distribuera.', 'Your notebooks will appear here as soon as the trainer distributes them.')))
 
   async function openOwn(n, fill) {

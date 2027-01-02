@@ -1,7 +1,8 @@
 // The terminal on screen, all in English: what was typed and displayed, then the input line, under the editor of a Python file.
-import {EditorState, EditorView, Prec, autocompletion, basicSetup, completionStatus, indentUnit, keymap, python, startCompletion} from '../vendor/belay-vendor.js'
+import {EditorState, EditorView, Prec, autocompletion, completionStatus, indentUnit, keymap, python, startCompletion} from '../vendor/belay-vendor.js'
 import {codeAssistant} from './complete.js'
 import {h} from './dom.js'
+import {editorSetup} from './highlight.js'
 import {renderOutput} from './outputs.js'
 import {entriesOf, shellOf} from './terminal.js'
 import {icon, iconButton} from './ui.js'
@@ -152,7 +153,7 @@ export class TerminalView {
         ])),
         code ? [codeAssistant({before: () => this.before(), ask: q => (this.running ? Promise.resolve(null) : this.controls.ask(q)), files: () => this.controls.files?.()}), python()]
           : autocompletion({override: [() => this.offers], activateOnTyping: false, icons: false}),
-        basicSetup, indentUnit.of('    '), EditorView.lineWrapping,
+        editorSetup, indentUnit.of('    '), EditorView.lineWrapping,
         EditorView.contentAttributes.of({'aria-label': 'Command line', spellcheck: 'false'})
       ]})
     })

@@ -3,8 +3,9 @@ import {t} from './lang.js'
 import {DOMPurify} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
 import {markdown} from './markdown.js'
+import {follow, hasColours, readable, scheme} from './theme.js'
 
-const COLORS = ['#3b4252', '#c0392b', '#23803c', '#9a6700', '#2456b3', '#8e3aa8', '#0f7b86', '#6b7280']
+const COLORS = Array.from({length: 8}, (_, k) => `var(--ansi-${k})`) // in style.css
 
 /** Converts ANSI sequences (IPython tracebacks) into coloured <span>s. */
 function ansi(text) {
@@ -42,32 +43,34 @@ function xterm(n) {
   const c = n - 16
   // Darkened to stay readable on a light background.
   const level = v => Math.round((v ? v * 40 + 55 : 0) * 0.65)
-  return `rgb(${level(Math.floor(c / 36))},${level(Math.floor(c / 6) % 6)},${level(c % 6)})`
+  return readable(`rgb(${level(Math.floor(c / 36))},${level(Math.floor(c / 6) % 6)},${level(c % 6)})`)
 }
 
 const FRAME_STYLE = `
-body{margin:0;font:13px/1.45 system-ui,sans-serif;color:#161a23}
-table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+body{margin:0;font:13px/1.45 system-ui,sans-serif;color:light-dark(#161a23,#d4d4d4)}
+table{border-collapse:collapse;border-color:light-dark(#161a23,#4b4b50);font-variant-numeric:tabular-nums}
 th,td{padding:4px 10px;text-align:right;border:0}
-thead th{border-bottom:1px solid #cdd3df}
-tbody tr:nth-child(even){background:#f6f7fb}
-tbody th{color:#5c6475;font-weight:600}`
+thead th{border-bottom:1px solid light-dark(#cdd3df,#4b4b50)}
+tbody tr:nth-child(even){background:light-dark(#f6f7fb,#ffffff0d)}
+tbody th{color:light-dark(#5c6475,#a6a6a6);font-weight:600}`
 
 /** Rich HTML (DataFrame, Styler…): iframe without script, without network, isolated from the page. */
 function htmlFrame(html) {
   const csp = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
-  const frame = h('iframe', {className: 'html-output', title: t('Sortie HTML', 'HTML output')})
+  const clean = DOMPurify.sanitize(html, {FORBID_TAGS: ['form', 'input', 'button', 'iframe'], ADD_TAGS: ['style'], FORCE_BODY: true})
+  const sheet = hasColours(clean)
+  const frame = h('iframe', {className: 'html-output' + (sheet ? ' sheet' : ''), title: t('Sortie HTML', 'HTML output')})
   frame.setAttribute('sandbox', 'allow-same-origin') // no allow-scripts; same-origin is there to measure the height
   frame.addEventListener('load', () => {
     const body = frame.contentDocument?.body
+    follow(frame)
     if (body) frame.style.height = Math.min(body.scrollHeight + 18, 640) + 'px'
   })
-  const clean = DOMPurify.sanitize(html, {FORBID_TAGS: ['form', 'input', 'button', 'iframe'], ADD_TAGS: ['style'], FORCE_BODY: true})
-  frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${FRAME_STYLE}</style><body>${clean}`
+  frame.srcdoc = `<!doctype html><html style="color-scheme:${sheet ? 'light' : scheme()}"><meta http-equiv="Content-Security-Policy" content="${csp}"><style>${FRAME_STYLE}</style><body>${clean}`
   return frame
 }
 
-const image = src => h('img', {src, className: 'image-output', alt: 'Figure'})
+const image = src => h('img', {src, className: 'image-output sheet', alt: 'Figure'})
 
 export function renderOutput(o) {
   if (o.output_type === 'stream') {

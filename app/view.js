@@ -1,11 +1,12 @@
 // View of a notebook, identical for its owner and for a remote observer.
-import {Y, yCollab, yUndoManagerKeymap, basicSetup, EditorState, Prec, EditorView, keymap, indentWithTab, indentUnit, python, completionStatus} from '../vendor/belay-vendor.js'
+import {Y, yCollab, yUndoManagerKeymap, EditorState, Prec, EditorView, keymap, indentWithTab, indentUnit, python, completionStatus} from '../vendor/belay-vendor.js'
 import {cellsOf, makeCell, textOf} from './notebook.js'
 import {h} from './dom.js'
 import {put, t} from './lang.js'
 import {markdown} from './markdown.js'
 import {renderOutput} from './outputs.js'
 import {icon} from './ui.js'
+import {editorSetup} from './highlight.js'
 import {codeAssistant} from './complete.js'
 import * as formatter from './format.js'
 import {csvColumns, isCsv} from './csv.js'
@@ -323,7 +324,7 @@ export class TextView {
       state: EditorState.create({
         doc: text.toString(),
         extensions: [
-          Prec.highest(keymap.of(yUndoManagerKeymap)), basicSetup, csv ? csvColumns : EditorView.lineWrapping, // a table row does not wrap
+          Prec.highest(keymap.of(yUndoManagerKeymap)), editorSetup, csv ? csvColumns : EditorView.lineWrapping, // a table row does not wrap
           editorLanguage, EditorView.contentAttributes.of(() => ({'aria-label': String(t('Contenu du fichier', 'File content')), spellcheck: String(!csv)})),
           EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
           yCollab(text, awareness ?? null, {undoManager: new Y.UndoManager(text)})
@@ -453,7 +454,7 @@ class CellView {
             ...yUndoManagerKeymap
           ])),
           this.type === 'code' && !ro ? codeAssistant({before: () => this.nb.codeBefore(this.cell), ask: q => this.nb.controls.ask(q), files: () => this.nb.controls.files?.()}) : [],
-          basicSetup,
+          editorSetup,
           keymap.of([indentWithTab]),
           indentUnit.of('    '),
           EditorView.lineWrapping,

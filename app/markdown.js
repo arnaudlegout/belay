@@ -1,6 +1,7 @@
 // Text cells: Markdown, LaTeX (KaTeX) and the usual HTML of notebooks, with nothing executable.
 import {DOMPurify, katex, marked} from '../vendor/belay-vendor.js'
 import {h} from './dom.js'
+import {adapt} from './theme.js'
 
 // Code and \$ are recognised first, so as not to look for formulas inside them.
 const MATH = /(```[\s\S]*?```|~~~[\s\S]*?~~~|(`+)(?!`)[\s\S]*?[^`]\2(?!`)|\\\$)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|(\\begin\{([a-zA-Z]+\*?)\}[\s\S]*?\\end\{\6\})|\$(?!\s)((?:\\[\s\S]|(?!\n\s*\n)[^$\\])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\)/g
@@ -47,6 +48,7 @@ export function markdown(source, attachments) {
     else (a.target = '_blank'), (a.rel = 'noopener noreferrer')
   }
   if (formulas.length) placeFormulas(el, formulas)
+  adapt(el)
   return el
 }
 

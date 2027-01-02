@@ -63,7 +63,7 @@ export class ImageView {
     const bytes = await this.load(this.doc)
     if (this.closed || this.hash !== hash) return
     if (!bytes) return this.hash = null, this.el.replaceChildren(h('p', {}, t('Cette image n’est pas encore arrivée. Cliquez à nouveau sur son nom quand la connexion sera établie.', 'This image has not arrived yet. Click its name again once the connection is established.')))
-    const old = this.url, image = h('img', {alt: this.title, className: 'image-output'})
+    const old = this.url, image = h('img', {alt: this.title, className: 'image-output sheet'})
     this.url = image.src = URL.createObjectURL(new Blob([bytes], {type: 'image/' + imageType(this.title)}))
     image.onerror = () => this.closed || this.el.replaceChildren(h('p', {}, t('Cette image est illisible.', 'This image cannot be read.')))
     this.el.replaceChildren(image)
