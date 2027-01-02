@@ -125,7 +125,8 @@ body:has(.home) { background: var(--page) }
 .connection::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--busy); margin-right: 7px }
 .connection[data-on=true]::before { background: var(--green) }
 .ask-again { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; border-color: var(--red-edge); border-radius: 20px; background: var(--red-soft); color: var(--red); font-size: 13.500px } .ask-again::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red) } .ask-again strong { font-weight: 650; text-decoration: underline; text-underline-offset: 3px } .ask-again:hover:not(:disabled) { background: var(--red-hover); border-color: var(--red) }
-html.no-sidebar .layout { grid-template-columns: 0 1fr }
+/* Only beside the file: in a narrow window there is a single column, see the end of this file. */
+@media not all and (max-width: 760px) { html.no-sidebar .layout { grid-template-columns: 0 1fr } }
 html.no-sidebar .sidebar, html.no-sidebar .resizer { display: none }
 html.no-sidebar .cells { max-width: 1600px }
 .top .toggle { position: relative; display: grid; place-items: center; padding: 7px; border-color: transparent; background: none; color: var(--muted) }

@@ -57,7 +57,16 @@ with site() as (browser, url):
     p.locator(".toggle").click(); check("Barre repliée", (p.locator(".sidebar").is_visible(), width() > before + 200), (False, True))
     if SHOTS: p.screenshot(path=f"{SHOTS}/collapsed.png")
     p.reload(); cell(p, 1).wait_for(); check("Repli conservé au rechargement", p.locator(".sidebar").is_visible(), False)
+    # Folded or not, the file fills the window at any width (below 760 px, the sidebar goes above it)
+    def narrow():
+        bad = []
+        for w in (1040, 780, 761, 760, 759, 600, 400):
+            p.set_viewport_size({"width": w, "height": 850}); p.wait_for_timeout(80); folded = not p.locator(".sidebar").is_visible(); box = p.locator(".workspace").bounding_box(); room = w - 16 if folded or w <= 760 else w - 334
+            if abs(box["width"] - room) > 2 or cell(p, 1).bounding_box()["width"] < box["width"] - 62: bad.append((w, folded, box))
+        p.set_viewport_size({"width": 1360, "height": 850}); return bad
+    check("Fenêtre étroite, barre repliée", narrow(), [])
     cell(p, 1).locator(".cm-content").click(); p.keyboard.press("Control+b"); check("Ctrl+B déplie", p.locator(".sidebar").is_visible(), True)
+    check("Fenêtre étroite, barre dépliée", narrow(), [])
     # Python's status text changes without moving the buttons or the notebook
     where = lambda: [p.get_by_role("button", name=n, exact=True).bounding_box() for n in ("Tout exécuter", "Redémarrer Python")] + [p.locator(".cells").bounding_box()]
     seen = set()
