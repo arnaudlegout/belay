@@ -45,7 +45,9 @@ export function topBar(className, start, middle, end, {steps = [], items = () =>
     bar.style.setProperty('--title', Math.max(0, Math.floor(room * 10) / 10) + 'px')
   }
   new ResizeObserver(fit).observe(bar)
-  new MutationObserver(fit).observe(bar, {subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-short', 'data-on']})
+  // Writing the same value again also counts as a change for the browser: measuring each time would be costly.
+  const changed = m => m.type !== 'attributes' || m.oldValue !== m.target.getAttribute(m.attributeName)
+  new MutationObserver(list => list.some(changed) && fit()).observe(bar, {subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-short', 'data-on'], attributeOldValue: true})
   document.fonts.addEventListener('loadingdone', fit)
   return bar
 }

@@ -83,6 +83,7 @@ export class Workspace {
     this.forget?.()
     this.view = this.statusEl = null
     this.key = null
+    this.el.dataset.view = ''
   }
 
   /**
@@ -111,6 +112,7 @@ export class Workspace {
     meta.observe(onMeta)
     const forget = (this.forget = () => (meta.unobserve(onMeta), (this.forget = null)))
     this.view = new (image ? ImageView : text ? TextView : script ? ScriptView : NotebookView)(nb.doc, {title: nb.title, load: nb.load, awareness: nb.awareness, readOnly: nb.readOnly, controls: nb.controls, onFocus: nb.onFocus, onHelp: showShortcuts})
+    this.el.dataset.view = script ? 'script' : text ? 'text' : '' // for style.css: a :has() there would look through the whole notebook at each key
     this.statusEl = script ? this.view.terminal.status : h('span', {className: 'kernel', role: 'status'})
     const c = !text && !image && nb.controls
     const tool = (name, label, onclick) => h('button', {title: label, onclick}, icon(name), label) // only the icon if the file has little room

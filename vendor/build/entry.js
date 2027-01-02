@@ -1,4 +1,4 @@
-// Entry point of the embedded dependency bundle (see README, "Dépendances").
+// Entry point of the embedded dependency bundle (see README.md in this folder).
 export * as Y from 'yjs'
 export {IndexeddbPersistence} from 'y-indexeddb'
 export {Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates} from 'y-protocols/awareness'

@@ -4,6 +4,9 @@ sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 from serve import Handler
 from playwright.sync_api import sync_playwright, expect
+if sys.platform == "win32" and "chrome_profile.cjs" not in os.environ.get("NODE_OPTIONS", ""):  # otherwise each Chrome launch counts as a wrong Windows password
+    os.environ["BELAY_NODE_OPTIONS"] = os.environ.get("NODE_OPTIONS", "")
+    os.environ["NODE_OPTIONS"] = f'{os.environ["BELAY_NODE_OPTIONS"]} --require "{(ROOT / "tests/chrome_profile.cjs").as_posix()}"'.strip()
 
 @contextlib.contextmanager
 def site():

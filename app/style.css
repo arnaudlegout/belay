@@ -335,13 +335,13 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .file-view { max-width: 1200px; margin: 0 auto } .file-view .cell { display: block }
 /* Python file: two tiles. That of the file, like any other, where the editor takes the space and scrolls inside its frame, then that of the terminal, at the bottom of the window.
    The first one is made of several elements, which share its edge. */
-.workspace:has(> .program) { display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: none }
-.workspace:has(> .program) > :is(.everyone, .nb-head) { position: static; flex: none; margin: 0; border-inline: var(--edge) } .workspace:has(> .program) > :first-child { border-top: var(--edge); border-radius: var(--radius) var(--radius) 0 0 }
+.workspace[data-view=script] { display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: none }
+.workspace[data-view=script] > :is(.everyone, .nb-head) { position: static; flex: none; margin: 0; border-inline: var(--edge) } .workspace[data-view=script] > :first-child { border-top: var(--edge); border-radius: var(--radius) var(--radius) 0 0 }
 .program { flex: 1; min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 18px 28px 14px; border: var(--edge); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper) }
 /* The minimum height is that of the text, not of the frame: a click anywhere in an empty file puts the cursor there. */
 :is(.script, .text-file) :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } :is(.script, .text-file) > .cell { max-width: 1200px; margin: 0 auto } :is(.script, .text-file) .cm-scroller { overflow: auto } .file-view:is(.script, .text-file) :is(.cm-content, .cm-gutter) { min-height: 100% }
 /* Text file: a single tile, where the editor takes the space and scrolls inside its frame too. */
-.workspace:has(> .text-file) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 } .workspace:has(> .text-file) > :is(.everyone, .nb-head) { position: static; flex: none }
+.workspace[data-view=text] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 } .workspace[data-view=text] > :is(.everyone, .nb-head) { position: static; flex: none }
 .text-file { flex: 1; min-height: 0; width: 100%; max-width: none; padding-bottom: 14px }
 .run-file { display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0 } .run-file:not(:disabled) { color: var(--accent) }
 .terminal { position: relative; flex: none; display: flex; flex-direction: column; height: var(--terminal, 256px); max-height: 70%; margin-top: var(--gap); border: var(--edge); border-radius: var(--radius); background: var(--paper) }

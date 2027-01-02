@@ -1,6 +1,6 @@
 import {Y, importUserIdentity} from '../vendor/belay-vendor.js'
 import {openStore} from './store.js'
-import {h, download} from './dom.js'
+import {h, download, soon} from './dom.js'
 import {addButton, addItems, askFiles, askNew, askWhere, logo, sidebarToggle, sidebarResizer, sideTabs, icon, menu, choose, pickFiles, editInPlace, iconButton, renameOnClick, screenMemory, whilePressed, HIDDEN} from './ui.js'
 import {openLink, relaysDown} from './link.js'
 import {Kernel} from './kernel.js'
@@ -485,6 +485,7 @@ export async function startTeacher(app, session, setup) {
     link.sendControl({t: 'pull', nb: id}, uid)
   }
 
+  const drawSoon = soon(() => draw(), 300) // one timer for everyone: with one each, sixty learners typing would take the whole page
   const opening = new Map()
   function openRemote(uid, id) {
     const key = `${uid}/${id}`
@@ -493,8 +494,7 @@ export async function startTeacher(app, session, setup) {
       const share = link.share('u/' + key, doc, {peers: () => (online.has(uid) ? [uid] : []), canWrite: from => from === uid})
       share.awareness.setLocalStateField('user', {name: TRAINER, color: 'light-dark(#b4530a, #c8661c)', colorLight: 'light-dark(#b4530a33, #c8661c2e)'})
       const r = {doc, erase, share, status: {status: 'off', detail: online.has(uid) ? '' : t('Apprenant déconnecté', 'Learner disconnected')}}
-      let timer
-      doc.on('update', () => (timer ??= setTimeout(() => ((timer = null), draw()), 300)))
+      doc.on('update', drawSoon)
       remote.set(key, r)
       synchronize(uid, id)
       return r
@@ -910,7 +910,7 @@ export async function startTeacher(app, session, setup) {
       const {kind, id} = source ? {kind: 'learner', id: l.notebooks.find(n => n.source === source)?.id} : activeOf(uid)
       const none = !id || !source && id === theirs(l)?.id, copy = !none && kind === 'learner'
       const r = copy && remote.get(`${uid}/${id}`)
-      if (copy && !r) openRemote(uid, id).then(draw)
+      if (copy && !r && !opening.has(`${uid}/${id}`)) openRemote(uid, id).then(draw) // once: each drawing adding one more would double them endlessly
       return {uid, name: l.name, kind, id, none, key: none ? `none/${uid}/${id}` : copy ? `u/${uid}/${id}` : 'prof/' + id, ready: !source || !none, online: online.has(uid), hand: presence.get(uid)?.hand, error: r && hasError(r.doc)}
     }).sort((a, b) => byName(a.name, b.name))
     // After an update, the learner on screen has a new copy: we follow it.

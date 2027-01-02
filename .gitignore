@@ -1,4 +1,4 @@
-# Les notebooks de cours ne doivent jamais arriver dans ce dépôt public.
+# Course notebooks must never reach this public repository.
 *.ipynb
 cle-*.json
 node_modules/
