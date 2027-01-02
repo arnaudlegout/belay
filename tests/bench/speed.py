@@ -22,10 +22,10 @@ def ordinary(threads):
     return found(r.stdout)
 one, every = ordinary(1), ordinary(-1)
 print("Python", one["versions"], "|", os.cpu_count(), "threads\n")
-print(f"{'':38}{'Belay':>9}{'1 core':>9}{'all':>9}   slower than 1 core / all cores")
+print(f"{'':38}{'Belay':>9}{'1 core':>9}{'all':>9}   slower than 1 core / all cores   cores at work")
 families = {}
 for name, t in belay["times"].items():
     a, b = t / one["times"][name], t / every["times"][name]; families.setdefault(name.split(" | ")[0], []).append((a, b))
-    print(f"{name:38}{t*1000:7.0f}ms{one['times'][name]*1000:7.0f}ms{every['times'][name]*1000:7.0f}ms   {a:5.1f} / {b:5.1f}")
+    print(f"{name:38}{t*1000:7.0f}ms{one['times'][name]*1000:7.0f}ms{every['times'][name]*1000:7.0f}ms   {a:5.1f} / {b:5.1f}{every['cores'][name]:26.1f}")
 mean = lambda l: math.exp(sum(map(math.log, l)) / len(l))
 for name, l in families.items(): print(f"{name}: {mean([a for a, _ in l]):.1f} times slower than one core, {mean([b for _, b in l]):.1f} than all of them (geometric mean)")

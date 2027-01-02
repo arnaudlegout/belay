@@ -524,7 +524,8 @@ export async function startLearner(app, {id, secret, teacher}) {
       const n = me.notebooks.find(n => n.id === nbId)
       kernel.prepare?.()
       workspace.open({
-        key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? evaluationContext() : t('Mon notebook, enregistré dans ce navigateur. Vous et votre formateur pouvez le modifier.', 'My notebook, saved in this browser. You and your trainer can edit it.'),
+        key: 'own/' + nbId, title: n.title, context: n.evaluation && !n.archived ? evaluationContext() : [t('Mon notebook, modifiable aussi par le formateur', 'My notebook, which the trainer can also edit'),
+          t('Mon notebook, modifiable aussi par le formateur. Il est enregistré dans ce navigateur.', 'My notebook, which the trainer can also edit. It is saved in this browser.')],
         doc, load: blobs.whenHere, awareness: share.awareness, status, exportable: true, onFocus,
         controls: {run: c => kernel.run(c), interrupt: () => kernel.interrupt(), restart: () => kernel.restart('Python restarted.'), answer: (c, text) => kernel.answer(c, text), ask: q => kernel.ask(q), files: () => tree.modules(pathIn(n.folder), pathOf(n))}
       })
@@ -536,11 +537,12 @@ export async function startLearner(app, {id, secret, teacher}) {
     draw()
   }
 
-  const evaluationContext = () => (welcomed ? t('Votre évaluation de la formation. Écrivez vos réponses dans le texte : votre formateur les reçoit au fur et à mesure.', 'Your evaluation of the course. Write your answers in the text: your trainer receives them as you go.')
-    : t('Votre évaluation de la formation. Le formateur n’est pas connecté : il recevra vos réponses à son retour, si cette page est ouverte.', 'Your evaluation of the course. The trainer is not connected: they will receive your answers when they come back, if this page is open.'))
+  // [short text, full text], next to the title of the file.
+  const evaluationContext = () => (welcomed ? [t('Votre formateur reçoit vos réponses au fur et à mesure', 'Your trainer receives your answers as you go'), t('Votre évaluation de la formation. Écrivez vos réponses dans le texte : votre formateur les reçoit au fur et à mesure.', 'Your evaluation of the course. Write your answers in the text: your trainer receives them as you go.')]
+    : [t('Le formateur n’est pas connecté : il recevra vos réponses à son retour', 'The trainer is not connected: they will receive your answers when they come back'), t('Votre évaluation de la formation. Le formateur n’est pas connecté : il recevra vos réponses à son retour, si cette page est ouverte.', 'Your evaluation of the course. The trainer is not connected: they will receive your answers when they come back, if this page is open.')])
   const isLive = key => welcomed && following.has(key)
-  const liveContext = key => (isLive(key) ? t('Notebook du formateur, lecture seule. Vous le suivez en direct, et votre copie reste dans ce navigateur.', 'The trainer’s notebook, read only. You are following it live, and your copy stays in this browser.')
-    : t('Notebook du formateur, lecture seule. Voici votre copie, enregistrée dans ce navigateur.', 'The trainer’s notebook, read only. This is your copy, saved in this browser.'))
+  const liveContext = key => (isLive(key) ? [t('Notebook du formateur, en direct, lecture seule', 'The trainer’s notebook, live, read only'), t('Notebook du formateur, en direct, lecture seule. Il est enregistré dans ce navigateur : vous pourrez le relire sans le formateur.', 'The trainer’s notebook, live, read only. It is saved in this browser: you will be able to read it again without the trainer.')]
+    : [t('Notebook du formateur, lecture seule', 'The trainer’s notebook, read only'), t('Notebook du formateur, lecture seule. Il est enregistré dans ce navigateur : vous pouvez le relire sans le formateur.', 'The trainer’s notebook, read only. It is saved in this browser: you can read it again without the trainer.')])
 
   // --- rename, move, delete what they created, never what the trainer gave them ---
   let renaming = false
@@ -738,7 +740,7 @@ export async function startLearner(app, {id, secret, teacher}) {
     tabs.panel('live').replaceChildren(...live.size
       ? [panelHead(t('En lecture seule', 'Read only'), t('Télécharger les fichiers du formateur…', 'Download the trainer’s files…'), downloadLive),
         ...me.live.filter(n => live.has(n.id)).map(n => h('div', {className: 'own'}, item('live/' + n.id, n.title, () => show('live', n.id),
-          isLive(n.id) ? h('small', {className: 'live'}, t('en direct', 'live')) : h('small', {}, t('copie', 'copy')), lock()), moreButton(n.title, () => openItems('live', n))))]
+          isLive(n.id) ? h('small', {className: 'live'}, t('en direct', 'live')) : h('small', {}, t('lecture seule', 'read only')), lock()), moreButton(n.title, () => openItems('live', n))))]
       : [h('p', {className: 'hint'}, t('Les fichiers que votre formateur montre en direct apparaîtront ici.', 'The files your trainer shows live will appear here.'))])
     if (focus) [...sidebar.querySelectorAll('[data-focus]')].find(b => b.dataset.focus === focus)?.focus()
   }

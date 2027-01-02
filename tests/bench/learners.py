@@ -10,7 +10,8 @@ SLOW, SPEED, SECONDS, PER_PAGE = float(os.environ.get("SLOW", 1)), 5, 12, 10  # 
 ADMIT = "() => [...document.querySelectorAll('.request button')].filter(b => b.textContent === 'Accepter').slice(0, 1).map(b => b.click()).length"
 FOLLOW = """async () => { const {opened} = await import('/app/store.js'), {cellsOf} = await import('/app/notebook.js'); window.seen ??= {}
   for (const [name, doc] of opened) { const key = name.split('/').slice(2).join('/'); if (!/^(u|prof)\\//.test(key) || seen[key]) continue
-    const log = seen[key] = []; doc.on('update', () => { const cells = cellsOf(doc); log.push([cells.get(cells.length - 1)?.get('source').length ?? 0, Date.now()]) }) }
+    const log = seen[key] = []; doc.on('update', () => { const cells = cellsOf(doc), one = [cells.get(cells.length - 1)?.get('source').length ?? 0, Date.now()]; log.push(one)
+      requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => { one[2] = Date.now() }; c.port2.postMessage(0) }) }) }  // the screen has been drawn, as in PROBE
   return Object.keys(seen).filter(k => k.startsWith('u/')).length }"""
 CONTENTS = """async () => { const {opened} = await import('/app/store.js'), {contentOf} = await import('/app/notebook.js')
   return Object.fromEntries([...opened].map(([name, doc]) => [name.split('/').slice(2).join('/').replace(/^prof/, 'live'), contentOf(doc)])) }"""
@@ -20,12 +21,12 @@ SWITCH = """async k => { const tab = document.querySelectorAll('.everyone button
   await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - from }"""
 ALL = lambda do: f"async ([a, b]) => Promise.all(learners.map(me => ({do})(me, a, b)))"
 
-def delays(typed, seen):
-    """Time from each character to its arrival, found by the length of the text; None for what never came."""
+def delays(typed, seen, when=1):
+    """Time from each character to its arrival, or to its display with when=2, found by the length of the text; None for what never came."""
     found, k = [], 0
-    for size, at in typed:
+    for size, at, *_ in typed:
         while k < len(seen) and seen[k][0] < size: k += 1
-        found.append(seen[k][1] - at if k < len(seen) else None)
+        found.append(seen[k][when] - at if k < len(seen) else None)
     return found
 
 def until(test, seconds=90, every=.2):
@@ -85,7 +86,8 @@ with bench() as b:
         typed = {id: log for id, log in each("me => ['u/' + me.id + '/' + [...me.own.keys()][0], me.typed]")}
         same = lambda: (lambda a: all(a.get(k) == v for one in each("me => me.contents()") for k, v in one.items()))(prof.evaluate(CONTENTS))
         settled = time.time(); row["equal"] = "yes" if until(same, 30, .3) else "NO"; row["settled"] = round(time.time() - settled, 1)
-        seen = prof.evaluate("seen"); up = [d for k, log in typed.items() for d in delays(log, seen[k])]
+        time.sleep(.3); seen = prof.evaluate("seen"); up = [d for k, log in typed.items() for d in delays(log, seen[k])]
+        row.update(spread("shown", [d for k, log in typed.items() for d in delays(log, seen[k], 2) if d is not None]))
         mine_typed = next(log for k, log in seen.items() if k.startswith("prof/") and len(log) > 20)
         down = [d for log in each("me => [...me.live.values()][0].sizes") for d in delays(mine_typed, log)]
         row["lost"] = sum(d is None for d in up + down) + (0 if any(mark in v for v in prof.evaluate(CONTENTS).values()) else 1)
@@ -99,5 +101,5 @@ with bench() as b:
     t = time.time(); prof.reload(); ok = until(lambda: sum(p.evaluate("learners.filter(me => me.joined).length") for p in pages) == count, 120)
     rows[-1]["back"] = round(time.time() - t, 1) if ok else "NO"; time.sleep(2); rows[-1]["backfreeze"] = round(max(prof.evaluate("probe.frames")))
     report("learners", rows, {"join": "all in (s)", "joinfreeze": "freeze", "idle": "idle %", "busy": "busy %", "cpu": "CPU %", "key50": "key ms", "key95": "key 95%", "freeze": "freeze", "theirs95": "at one's", "open": "open ms", "openmax": "max",
-        "up50": "to trainer", "up95": "95%", "upmax": "max", "down50": "to learner", "down95": "95%", "downmax": "max", "memory": "MB", "equal": "same", "lost": "lost", "back": "back (s)", "backfreeze": "freeze", "others": "their CPU"}, mine.version)
+        "up50": "to trainer", "up95": "95%", "upmax": "max", "shown50": "shown there", "shown95": "95%", "shownmax": "max", "down50": "to learner", "down95": "95%", "downmax": "max", "memory": "MB", "equal": "same", "lost": "lost", "back": "back (s)", "backfreeze": "freeze", "others": "their CPU"}, mine.version)
     print("JS errors:", b.problems)

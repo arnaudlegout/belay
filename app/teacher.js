@@ -353,15 +353,18 @@ export async function startTeacher(app, session, setup) {
   const held = n => n.version || n.live || n.shown // learners have something of it
 
   /** Tells the trainer who sees this notebook and who can edit it. */
+  /** Who sees this file and who can edit it: [short text, full text]. */
   function audience(n) {
-    if (n.evaluation) return t('Le fichier que chaque apprenant remplit. Pour changer les questions, remplacez-le par le menu « ⋯ », à côté de « Voir les évaluations ».', 'The file each learner fills in. To change the questions, replace it from the “⋯” menu, next to “See the evaluations”.')
+    if (n.evaluation) return [t('Rempli par chaque apprenant', 'Filled in by each learner'), t('Le fichier que chaque apprenant remplit. Pour changer les questions, remplacez-le par le menu « ⋯ », à côté de « Voir les évaluations ».', 'The file each learner fills in. To change the questions, replace it from the “⋯” menu, next to “See the evaluations”.')]
     const {modified} = own.get(n.id)
     const copies = n.version && t(`Chaque apprenant a sa propre copie, que lui et vous pouvez modifier${modified ? '. Vos derniers changements ne lui ont pas été envoyés' : ''}.`,
       `Each learner has their own copy, which they and you can edit${modified ? '. Your latest changes have not been sent to them' : ''}.`)
-    if (n.live) return t(`En direct : les apprenants le suivent et en gardent une copie, en lecture seule. ${copies ? 'Ils ont aussi un exemplaire modifiable.' : 'Vous seul pouvez le modifier.'}`,
-      `Live: the learners follow it and keep a copy, read only. ${copies ? 'They also have a copy they can edit.' : 'Only you can edit it.'}`)
-    if (copies) return t(() => `Votre original. ${copies}`, () => `Your original. ${copies}`)
-    return n.shown ? t('Direct arrêté : les apprenants gardent leur copie en lecture seule, sans vos nouveaux changements.', 'No longer live: the learners keep their read-only copy, without your new changes.') : t('Visible de vous seul.', 'Visible to you only.')
+    if (n.live) return [copies ? t(`En direct, et distribué${modified ? ' · derniers changements non envoyés' : ''}`, `Live, and distributed${modified ? ' · latest changes not sent' : ''}`) : t('En direct, modifiable par vous seul', 'Live, editable by you only'),
+      t(`En direct : les apprenants le suivent et en gardent une copie, en lecture seule. ${copies ? 'Ils ont aussi une copie modifiable.' : 'Vous seul pouvez le modifier.'}`,
+      `Live: the learners follow it and keep a copy, read only. ${copies ? 'They also have a copy they can edit.' : 'Only you can edit it.'}`)]
+    if (copies) return [modified ? t('Distribué · derniers changements non envoyés', 'Distributed · latest changes not sent') : t('Distribué, chacun a le sien', 'Distributed, everyone has their own'), t(() => `Votre original. ${copies}`, () => `Your original. ${copies}`)]
+    if (n.shown) return [t('Direct arrêté, toujours lisible par les apprenants', 'No longer live, the learners can still read it'), t('Direct arrêté : les apprenants gardent leur copie en lecture seule, sans vos nouveaux changements.', 'No longer live: the learners keep their read-only copy, without your new changes.')]
+    return Array(2).fill(t('Visible de vous seul', 'Visible to you only'))
   }
 
   const consequences = list => [
@@ -788,7 +791,7 @@ export async function startTeacher(app, session, setup) {
 
   const fileMenu = (e, n) => menu(e.currentTarget, [
     ...openItems(canOpen(n.title, own.get(n.id).doc), () => show('prof', n.id), () => saveFile(n.title, own.get(n.id).doc, blobs.bytesOf)),
-    n.version && [t('Voir chez tous', 'See everyone’s'), () => showEveryone(n.id), false, t('Un onglet par apprenant, avec son exemplaire.', 'One tab per learner, with their copy.')],
+    n.version && [t('Voir chez tous', 'See everyone’s'), () => showEveryone(n.id), false, t('Un onglet par apprenant, avec sa copie.', 'One tab per learner, with their copy.')],
     (!n.version || own.get(n.id).modified) && [n.version ? t('Mettre à jour chez les apprenants', 'Update the learners’ copies') : t('Distribuer', 'Distribute'), () => push([n]), false,
       n.version ? t('Leur version modifiée part dans leurs archives.', 'The version they changed goes to their archives.') : t('Chacun reçoit sa copie, que lui et vous pouvez modifier.', 'Each one receives a copy, which they and you can edit.')],
     [n.live ? t('Ne plus montrer en direct', 'Stop showing live') : t('Montrer en direct', 'Show live'), () => (setLive(n, !n.live), changed()), false,
@@ -846,7 +849,7 @@ export async function startTeacher(app, session, setup) {
       if (!name) return draw()
       learner.name = name
       if (online.has(uid)) link.sendControl({t: 'name', name}, uid)
-      if (workspace.key?.startsWith(`u/${uid}/`)) workspace.setContext(workspace.key, copyOf(learner))
+      if (workspace.key?.startsWith(`u/${uid}/`)) workspace.setContext(workspace.key, belongsTo(learner))
       save()
       draw()
     }, NAME_LENGTH)
@@ -932,7 +935,7 @@ export async function startTeacher(app, session, setup) {
     bar.update(everyone.uid, people)
   }
 
-  const copyOf = learner => t(`Copie de ${learner.name}, que vous pouvez modifier tous les deux.`, `${learner.name}’s copy, which you can both edit.`)
+  const belongsTo = learner => Array(2).fill(t(`Notebook de ${learner.name}, modifiable par vous deux`, `${learner.name}’s notebook, which you can both edit`))
 
   let showing = 0
   async function show(kind, id, uid, inEveryone = false) {
@@ -969,7 +972,7 @@ export async function startTeacher(app, session, setup) {
       if (workspace.key !== key && !(await toOpen(title, r.doc, load)) || turn !== showing) return
       const order = t => cell => link.sendControl({t, nb: id, ...(typeof cell === 'string' && {cell})}, uid)
       workspace.open({
-        key, title, context: copyOf(learner), doc: r.doc, load, awareness: r.share.awareness, status: r.status, exportable: true,
+        key, title, context: belongsTo(learner), doc: r.doc, load, awareness: r.share.awareness, status: r.status, exportable: true,
         controls: {run: order('run'), interrupt: order('interrupt'), restart: order('restart'), answer: (cell, text) => link.sendControl({t: 'answer', nb: id, cell, text}, uid), ask: q => askLearner(uid, id, q)}
       })
     }
@@ -1114,7 +1117,7 @@ export async function startTeacher(app, session, setup) {
     tabs.panel('notebooks').replaceChildren(...[
       h('div', {className: 'panel-tools'},
         addButton(addMenu, t('Créer ou importer des notebooks, des fichiers et des répertoires', 'Create or import notebooks, files and folders')),
-        h('button', {onclick: distributeAny, disabled: !all.length, ariaLabel: t(() => `Distribuer, ${givenText}`, () => `Distribute, ${givenText}`), title: both(() => `${givenText}.\n${canSend ? t('Cliquez pour choisir quoi donner aux apprenants : chacun a son exemplaire, modifiable.', 'Click to choose what to give to the learners: each one has their own copy, which they can edit.')
+        h('button', {onclick: distributeAny, disabled: !all.length, ariaLabel: t(() => `Distribuer, ${givenText}`, () => `Distribute, ${givenText}`), title: both(() => `${givenText}.\n${canSend ? t('Cliquez pour choisir quoi donner aux apprenants : chacun a sa copie, modifiable.', 'Click to choose what to give to the learners: each one has their own copy, which they can edit.')
           : all.length ? t('Les apprenants ont déjà tout, à jour. Cliquez pour voir la liste.', 'The learners already have everything, up to date. Click to see the list.') : t('Ajoutez d’abord des fichiers.', 'Add files first.')}`)},
           t('Distribuer', 'Distribute'), h('span', {className: 'tally', 'data-on': String(given > 0)}, String(given))),
         h('button', {onclick: chooseLive, disabled: !all.length, ariaLabel: t(() => `En direct, ${liveText}`, () => `Live, ${liveText}`), title: both(() => `${liveText}.\n${all.length ? t('Cliquez pour choisir ce que les apprenants suivent, en lecture seule.', 'Click to choose what the learners follow, read only.') : t('Ajoutez d’abord des fichiers.', 'Add files first.')}`)},

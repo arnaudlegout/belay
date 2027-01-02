@@ -56,28 +56,38 @@ These widths are those the browser sees, after the scaling of Windows or macOS: 
 
 Measured on 2 January 2027 with Chrome 159, on a computer with an Intel Core Ultra 7 165H processor and 63 GB of memory. The "slow computer" columns come from the same one, with the processor of the trainer's page slowed down four times by Chrome. The learners are simulated on the same computer, so these figures do not include the limits of a real network. [Performance tests](#performance-tests) explains how to run them again.
 
-### How many learners
+### Number of learners
 
 All the learners type at the same time, 5 characters a second, without ever stopping, while the trainer types in a notebook shown live to all of them. The trainer's page follows the notebook of every learner. It is the worst case: a real course asks much less.
 
-| Learners | Trainer's key on screen | The same, slow computer | Learner's key received by the trainer's page | The same, slow computer |
+Both times below end when the character is visible on the trainer's screen:
+
+- **The trainer types**: from the moment the trainer presses a key to the moment the character appears on their own screen. No network is involved.
+- **A learner types**: from the moment the character is in the learner's notebook to the moment it appears on the trainer's screen. The browsers are on the same computer here, so **the time of the network comes on top**: a few milliseconds on a local network, often 20 to 50 over the Internet.
+
+| Learners | The trainer types | The same, slow computer | A learner types | The same, slow computer |
 |---|---|---|---|---|
-| 12 | 11 ms | 32 ms | 1 ms | 4 ms |
-| 20 | 11 ms | 32 ms | 1 ms | 4 ms |
-| 50 | 12 ms | 38 ms | 1 ms | 9 ms |
-| 100 | 13 ms | 241 ms | 1 ms | 188 ms |
+| 12 | 13 ms | 28 ms | 10 ms | 17 ms |
+| 20 | 11 ms | 30 ms | 14 ms | 18 ms |
+| 50 | 12 ms | 36 ms | 11 ms | 21 ms |
+| 100 | 13 ms | 49 ms | 11 ms | 72 ms |
 
-These are medians; network time comes on top in the last two columns. Below 50 ms, typing feels immediate. On a slow computer, 100 learners who all type are too many: the trainer's page is busy all the time, and one key in twenty takes more than 0.6 seconds. It is late, but nothing is lost.
+These are medians. Most of the time is not computation: a screen is redrawn 60 times a second, so a character waits up to 17 ms for the next time. Below 50 ms, typing feels immediate.
 
-- **Going from one learner to another** in "See everyone's" takes 0.04 seconds with 100 learners (0.6 on a slow computer).
+On a slow computer, 100 learners who all type are too many: the trainer's page is busy almost all the time, and delays become irregular. One of the trainer's keys in twenty takes more than 0.2 seconds, one of the learners' more than 0.5, and an earlier run was slower still, with a median of 0.24 seconds for the trainer. It is late, but nothing is lost.
+
+- **Going from one learner to another** in "See everyone's" takes 0.05 seconds with 100 learners (0.5 on a slow computer).
 - **Learners** do not feel how many they are: each page only talks to the trainer's, and Python runs on their own computer.
-- **Coming in**: when 50 learners join 50 others, they are all there with their files within 6 seconds (19 on a slow computer). If the trainer reloads the page, all 100 are back in 3 seconds (13 on a slow computer).
-- **The first connection** freezes the trainer's page for about 1.3 seconds, once: this is the time Chrome takes to start WebRTC.
+- **Coming in**: when 50 learners join 50 others, they are all there with their files within 6 seconds (16 to 19 on a slow computer). If the trainer reloads the page, all 100 are back in 3 seconds (13 on a slow computer).
+- **The first connection** freezes the trainer's page for 1.3 to 2.3 seconds, once: this is the time Chrome takes to start WebRTC.
 - **The trainer's network** is what these tests do not measure. Each file is sent separately to each learner: distributing 10 MB to 50 learners means sending 500 MB. For large files, count on a good upload speed.
 
-### How long a notebook
+### Performance of a notebook
 
-| Cells | Opening | Key on screen | Opening, slow computer | Key on screen, slow computer |
+- **Opening**: from the click on the name of the notebook to its cells on screen. The notebook is already in the browser.
+- **Typing**: from the moment a key is pressed in a cell to the moment the character appears on the same screen. No network is involved.
+
+| Cells in the notebook | Opening | Typing | Opening, slow computer | Typing, slow computer |
 |---|---|---|---|---|
 | 10 | 0.03 s | 11 ms | 0.1 s | 24 ms |
 | 50 | 0.06 s | 12 ms | 0.4 s | 32 ms |
@@ -96,16 +106,36 @@ Out of 6,000 keys, no character vanished or was replaced, and both pages were id
 
 ### Python speed
 
-The same code, in Belay and in ordinary Python on the same computer, with the same versions of the libraries. Belay uses a single core, ordinary Python can use them all:
+In Belay, Python is compiled to WebAssembly ([Pyodide](https://pyodide.org)) and always uses **a single core**. Here is how many times slower it is than ordinary Python on the same computer, with the same code and the same versions of the libraries. 1 means the same speed, and less than 1 that Belay is faster.
 
-| | Times slower than Python on one core | Than Python on all the cores |
+| Operation | Ordinary Python on Linux, 1 core | On Windows, 1 core |
 |---|---|---|
-| Pure Python | 1.4 | 1.4 |
-| pandas | 1.0 | 1.1 |
-| NumPy | 3.1 | 4.2 |
-| scikit-learn | 2.8 | 4.4 |
+| **Pure Python**, 10 programs: loops, functions, objects, strings, dictionaries, exceptions, JSON, regular expressions… | 1.6 to 2.3 | 1.3 to 2.0 |
+| **NumPy**, calculations on each element of an array | 0.9 to 2.2 | 0.6 to 1.7 |
+| NumPy, random numbers | 2.3 | 2.0 |
+| NumPy, sorting 3 million numbers | 12 | 10 |
+| NumPy, product of two 900 × 900 matrices | 20 | 18 |
+| NumPy, system of 900 linear equations | 11 | 10 |
+| **pandas**, up to a million rows: filter, group, merge, sort, read a CSV, text columns, `apply` | 0.9 to 2.9 | 0.5 to 4.9 |
+| **scikit-learn**, random forest, gradient boosting | 1.2 to 1.5 | 1.2 to 1.4 |
+| scikit-learn, logistic regression, SVM | 1.9 to 3.4 | 2.6 to 3.4 |
+| scikit-learn, PCA | 11 | 15 |
 
-These averages hide differences. Calculations on each element of an array run at the same speed, but sorting is 9 times slower and the product of large matrices 19 times (58 compared with all the cores). Training a random forest takes 1.4 times longer than on one core and 11 times longer than on all of them. For the exercises of a course, the difference is rarely noticeable; Belay is not made for long computations.
+- **Pure Python** is about twice as slow as on Linux. Pyodide's documentation announces 3 to 5 times; this is what we measure with Python 3.14 in Chrome 159.
+- **Why Belay is sometimes as fast, or faster**: operations on large arrays mostly wait for the memory, not for the processor. On Windows, ordinary Python also gives the memory back to the system after each large calculation, and asks for it again: the same NumPy calculation takes 20 ms, and 7 ms if it reuses its memory. Belay keeps its memory.
+- **Why some operations are 10 to 20 times slower**: ordinary NumPy has sorting and linear algebra routines written for the vector instructions of the processor, which WebAssembly cannot use as well.
+
+**With all the cores**, ordinary Python only goes faster where the library knows how to share the work, which is rarer than one may think. On this computer with 16 cores (22 threads), out of the 30 operations measured, three gain from it:
+
+| Operation | Cores used by ordinary Python | Gain over 1 core | Belay slower than all the cores by |
+|---|---|---|---|
+| Random forest (`n_jobs=-1`) | 12 to 15 | 6 to 8 times | 9 to 10 times |
+| Matrix product | 15 to 21 | 2 to 3 times | 45 to 50 times |
+| Gradient boosting | 10 to 15 | 1.3 to 1.4 times | 1.5 to 2 times |
+
+The gain stays below the number of cores because only 6 of them are fast ones, and because sharing the work has a cost. Everything else, pure Python, pandas, logistic regression, SVM or PCA, runs at about the same speed on one core as on all of them, and the linear system even gets slower.
+
+For the exercises of a course, the difference is rarely noticeable. Belay is not made for long computations.
 
 ## Using Belay
 
@@ -452,6 +482,6 @@ To be run again after each significant change, on a computer that is doing nothi
 - `learners.py`: 12, 20, 50, then 100 learners who all type at once; load and reactivity of the trainer's page, delays in both directions, comparison of all the copies at the end.
 - `notebooks.py`: notebooks of 10 to 600 cells, courses of 10 to 200 notebooks, and typing while Python computes or prints a lot.
 - `sync.py`: the trainer and a learner typing in the same cell, with a slow network and connection cuts; each page checks after every key that nothing it typed has vanished.
-- `speed.py`: the same Python code in Belay and in ordinary Python.
+- `speed.py`: the same Python code in Belay and in ordinary Python, on one core then on all of them, with the number of cores really used. `speed_code.py` holds the operations, and also runs alone: this is how the Linux column was measured, in WSL on the same computer.
 
 `SLOW=4` slows down the processor four times for the trainer's page (Chrome's own throttling), to imitate an old or entry-level computer; Python, which runs in a worker, is not slowed down. `SAVE=0` leaves the results file alone. The learners are simulated (`tests/bench/learner.js`), but their link and their documents are the real ones. They find the trainer through a local relay, so as not to load the public ones.

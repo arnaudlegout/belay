@@ -7,8 +7,6 @@ export class EveryoneBar {
     this.onLearner = onLearner
     this.tabs = new Map() // uid -> button, kept from one drawing to the next: a click is never lost
     this.el = h('div', {className: 'everyone', role: 'group', ariaLabel: t('Apprenant affiché', 'Learner on screen')})
-    // The notebook title stays visible under the tabs, whatever their height.
-    new ResizeObserver(() => this.el.parentElement?.style.setProperty('--bar', this.el.offsetHeight + 'px')).observe(this.el)
   }
 
   /** @param uid learner on screen

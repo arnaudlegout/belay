@@ -19,7 +19,7 @@ with site() as (browser, url):
     title = lambda p, name: expect(p.locator(".nb-head h2")).to_have_text(name, timeout=20_000)
     item = lambda p, name: p.locator(".panel:visible .item:not(.folder-name)").filter(has=p.locator(".label").get_by_text(name, exact=True))
     tab = lambda p: p.locator("[role=tab][aria-selected=true] span").first.inner_text()
-    scroll = lambda p, where=".workspace": p.locator(where).evaluate("e => e.scrollTop")
+    scroll = lambda p, where=".page": p.locator(where).evaluate("e => e.scrollTop")
     def reload(p, name): p.reload(); title(p, name); p.wait_for_timeout(700)
     prof.get_by_role("button", name="Ajouter", exact=True).click(); prof.get_by_role("menuitem", name="Importer un répertoire…").click(); title(prof, "a"); prof.wait_for_timeout(500)
 
@@ -53,9 +53,9 @@ with site() as (browser, url):
 
     # Trainer in a learner's notebook, then "See everyone's"
     side(prof, "Apprenants"); prof.locator(".learner-name").click(); item(prof, "photo.png").click(); title(prof, "photo.png"); expect(prof.locator(".picture img")).to_have_count(1, timeout=15_000)
-    reload(prof, "photo.png"); check("Formateur : onglet « Apprenants »", tab(prof) == "Apprenants", tab(prof)); expect(prof.locator(".learner-name")).to_have_attribute("aria-expanded", "true"); expect(prof.locator(".context")).to_contain_text("Copie de Alice")
+    reload(prof, "photo.png"); check("Formateur : onglet « Apprenants »", tab(prof) == "Apprenants", tab(prof)); expect(prof.locator(".learner-name")).to_have_attribute("aria-expanded", "true"); expect(prof.locator(".context")).to_contain_text("de Alice")
     expect(prof.locator(".picture img")).to_have_count(1, timeout=45_000)  # the image comes back with the learner
-    side(prof, "Notebooks"); act(prof, "long", "Voir chez tous"); title(prof, "long"); expect(prof.locator(".everyone button")).to_have_count(1); prof.locator(".workspace").evaluate("e => e.scrollTop = 900"); reload(prof, "long")
+    side(prof, "Notebooks"); act(prof, "long", "Voir chez tous"); title(prof, "long"); expect(prof.locator(".everyone button")).to_have_count(1); prof.locator(".page").evaluate("e => e.scrollTop = 900"); reload(prof, "long")
     expect(prof.locator(".everyone button")).to_have_attribute("aria-pressed", "true"); check("« Voir chez tous » au même endroit", abs(scroll(prof) - 900) < 4, scroll(prof))
     if SHOTS: prof.screenshot(path=f"{SHOTS}/reload_everyone.png")
     step("notebooks des apprenants")

@@ -42,5 +42,5 @@ with site() as (browser, url):
     page.wait_for_timeout(500)
     step(f"script injecté exécuté : {page.evaluate('window.pwned ?? null')}")
     shot = os.environ.get("SHOTS")
-    if shot: page.locator(".workspace").evaluate("e => e.scrollTop = 0"); page.screenshot(path=f"{shot}/kernel.png")
+    if shot: page.locator(".page").evaluate("e => e.scrollTop = 0"); page.screenshot(path=f"{shot}/kernel.png")
     print("cellules sans fin :", failures, "| erreurs JS :", problems)

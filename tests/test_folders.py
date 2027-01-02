@@ -113,10 +113,10 @@ with site() as (browser, url):
     step("largeur de la barre de gauche OK"); expect(alice.locator(".connection")).to_have_text("Relié au formateur", timeout=45_000)
     side(prof, "Apprenants"); prof.get_by_role("button", name="Voir tous").click(); side(prof, "Notebooks")
     expect(prof.locator(".everyone button")).to_have_count(1); act(prof, "Exercice 2", "Voir chez tous")
-    expect(cell(prof, 0)).to_contain_text("n = 222", timeout=10_000); expect(prof.locator(".context")).to_contain_text("Copie de Alice")
+    expect(cell(prof, 0)).to_contain_text("n = 222", timeout=10_000); expect(prof.locator(".context")).to_contain_text("de Alice")
     # Sent again while the tabs are open: we follow the new copy, then the withdrawal closes the tabs
     write("Exercice 2.ipynb", "n = 333"); import_dir(); prof.locator(".own", has_text="Exercice 2").locator("small", has_text="modifié").wait_for(); act(prof, "Exercice 2", "Mettre à jour chez les apprenants")
-    expect(cell(prof, 0)).to_contain_text("n = 333", timeout=10_000); expect(prof.locator(".context")).to_contain_text("Copie de Alice")
+    expect(cell(prof, 0)).to_contain_text("n = 333", timeout=10_000); expect(prof.locator(".context")).to_contain_text("de Alice")
     if SHOTS: prof.screenshot(path=f"{SHOTS}/folders.png"); alice.screenshot(path=f"{SHOTS}/alice-folders.png")
     prof.reload(); prof.locator(".folder-name").first.wait_for()
     assert names(prof) == ["Fondamentaux", "Fondamentaux/bonus", "Projet"], names(prof)

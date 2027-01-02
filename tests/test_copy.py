@@ -8,8 +8,8 @@ with site() as (browser, url):
     create_session(prof, url)
     open_file(prof, "Cours.ipynb", notebook(("code", "print(6 * 7)"), ("code", "b = 1")))
     context = lambda p: p.locator(".context").inner_text()
-    assert context(prof) == "Visible de vous seul."
-    act(prof, "Cours", "Montrer en direct"); expect(prof.locator(".context")).to_contain_text("Vous seul pouvez le modifier")
+    assert context(prof) == "Visible de vous seul"
+    act(prof, "Cours", "Montrer en direct"); expect(prof.locator(".context")).to_have_text("En direct, modifiable par vous seul")
     expect(prof.locator(".own small")).to_have_text("en direct, lecture seule")
     run(prof, 0); done(prof, 0)
     alice = new_page(browser, "Alice", problems)
@@ -23,9 +23,9 @@ with site() as (browser, url):
     step("Alice a suivi sans ouvrir ; le formateur est parti")
 
     alice.goto("about:blank"); alice.goto(invite)
-    item.wait_for(); expect(item.locator("small")).to_have_text("copie"); item.click()
+    item.wait_for(); expect(item.locator("small")).to_have_text("lecture seule"); item.click()
     expect(cell(alice, 1)).to_contain_text("# tapé en direct"); expect(cell(alice, 0).locator(".outputs")).to_contain_text("42")
-    assert cell(alice, 0).locator(".cm-content").get_attribute("contenteditable") == "false" and "Voici votre copie" in context(alice)
+    assert cell(alice, 0).locator(".cm-content").get_attribute("contenteditable") == "false" and context(alice) == "Notebook du formateur, lecture seule"
     expect(alice.locator(".nb-title .lock")).to_be_visible()
     with alice.expect_download() as dl: alice.get_by_role("button", name="Télécharger (.ipynb)").click()
     assert "tapé en direct" in pathlib.Path(dl.value.path()).read_text(encoding="utf-8")
@@ -43,7 +43,7 @@ with site() as (browser, url):
     prof.get_by_role("button", name="Actions : Cours", exact=True).click()
     if SHOTS: prof.screenshot(path=f"{SHOTS}/menu.png")
     prof.get_by_role("menuitem", name="Ne plus montrer en direct", exact=True).click()
-    expect(item.locator("small")).to_have_text("copie"); type_at_end(1, "  # privé"); prof.wait_for_timeout(1500)
+    expect(item.locator("small")).to_have_text("lecture seule"); type_at_end(1, "  # privé"); prof.wait_for_timeout(1500)
     assert "# et la suite" in cell(alice, 1).inner_text() and "# privé" not in cell(alice, 1).inner_text()
     act(prof, "Cours", "Montrer en direct"); expect(cell(alice, 1)).to_contain_text("# privé", timeout=8_000)
     step("direct arrêté : copie figée ; direct repris : copie à jour")

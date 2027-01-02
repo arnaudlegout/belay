@@ -23,7 +23,7 @@ export class Workspace {
 
   // --- page reload: this.resume says where we were in the expected file, {key, scroll, cell, focused, cursor, auto} ---
   get scroller() {
-    return this.view?.scroller ?? this.el
+    return this.view?.scroller ?? this.page ?? this.el
   }
   /** To remember in order to restore the screen; null if nothing is open. */
   where() {
@@ -68,8 +68,7 @@ export class Workspace {
   setBar(el) {
     if (this.bar !== el) this.bar?.remove()
     this.bar = el
-    if (!el) this.el.style.removeProperty('--bar')
-    else if (el.parentElement !== this.el) this.el.prepend(el)
+    if (el && el.parentElement !== this.el) this.el.prepend(el)
   }
 
   fill(...content) {
@@ -81,13 +80,13 @@ export class Workspace {
     this.settle?.()
     this.view?.destroy()
     this.forget?.()
-    this.view = this.statusEl = null
+    this.view = this.statusEl = this.page = null
     this.key = null
     this.el.dataset.view = ''
   }
 
   /**
-   * @param nb {key, title, context, doc, source, load, awareness, readOnly, controls: {run, interrupt, restart, answer, ask, files}, status}
+   * @param nb {key, title, context: [short text, full text], doc, source, load, awareness, readOnly, controls: {run, interrupt, restart, answer, ask, files}, status}
    * source: the document being followed, when doc is only a copy to read; load(doc) promises the bytes of what is not a notebook
    */
   open(nb) {
@@ -112,29 +111,29 @@ export class Workspace {
     meta.observe(onMeta)
     const forget = (this.forget = () => (meta.unobserve(onMeta), (this.forget = null)))
     this.view = new (image ? ImageView : text ? TextView : script ? ScriptView : NotebookView)(nb.doc, {title: nb.title, load: nb.load, awareness: nb.awareness, readOnly: nb.readOnly, controls: nb.controls, onFocus: nb.onFocus, onHelp: showShortcuts})
-    this.el.dataset.view = script ? 'script' : text ? 'text' : '' // for style.css: a :has() there would look through the whole notebook at each key
+    this.el.dataset.view = script ? 'script' : text ? 'text' : 'page' // for style.css: a :has() there would look through the whole notebook at each key
+    this.page = script || text ? null : h('div', {className: 'page'}, this.view.el) // what scrolls, under the title; the editor of a text does it itself
     this.statusEl = script ? this.view.terminal.status : h('span', {className: 'kernel', role: 'status'})
     const c = !text && !image && nb.controls
     const tool = (name, label, onclick) => h('button', {title: label, onclick}, icon(name), label) // only the icon if the file has little room
+    // A single line, always: what lacks room is cut, and can be read in full on hover.
     this.fill(
       h('header', {className: 'nb-head'},
-        h('div', {className: 'nb-title'}, h('div', {className: 'row'}, h('h2', {}, nb.title), nb.readOnly && lock(),
+        h('div', {className: 'nb-title'}, h('h2', {title: nb.title}, nb.title), nb.readOnly && lock(),
           nb.exportable && iconButton('download', t(`Télécharger (${extensionOf(nb.doc, nb.title) || 'texte'})`, `Download (${extensionOf(nb.doc, nb.title) || 'text'})`), () => save(this.el.querySelector('.nb-head h2').textContent, nb.doc, nb.load)),
-          !plain && shortcutsButton()), h('p', {className: 'context'})),
-        // The status has its own line, always there: its text changes without moving anything.
+          !plain && shortcutsButton(), h('p', {className: 'context'})),
         c && script && !nb.readOnly && h('div', {className: 'nb-tools'},
           h('button', {onclick: () => this.view.format(), title: t('Remettre le code au propre (Échap, puis F)', 'Tidy up the code (Esc, then F)')}, t('Mettre en forme', 'Format')), this.runButton()),
-        c && !script && h('div', {className: 'nb-side'}, h('div', {className: 'nb-tools'},
+        // The status keeps the room of its longest usual text: starting Python again neither moves nor cuts the description.
+        c && !script && h('div', {className: 'nb-tools'}, this.statusEl,
           h('div', {className: 'kernel-tools', role: 'group', ariaLabel: 'Python'},
             tool('runAll', t('Tout exécuter', 'Run all'), () => this.view.runAll()),
             tool('stop', t('Arrêter le calcul', 'Stop running'), c.interrupt),
             tool('restart', t('Redémarrer Python', 'Restart Python'), () => confirm(t('Redémarrer Python ? Les variables seront perdues, pas le code.', 'Restart Python? The variables will be lost, not the code.')) && c.restart()))),
-          this.statusEl),
         text && !nb.readOnly && h('span', {className: 'kernel'}, t('Enregistré automatiquement', 'Saved automatically'))),
-      this.view.el)
+      this.page ?? this.view.el)
     this.plain = plain
     this.setContext(nb.key, nb.context)
-    this.el.scrollTop = 0
     if (resume) this.goBack(resume)
     if (nb.status && c) this.setStatus(nb.key, nb.status)
   }
@@ -152,14 +151,16 @@ export class Workspace {
   }
 
   rename(key, title) {
-    if (key === this.key) this.el.querySelector('.nb-head h2').textContent = title
+    if (key !== this.key) return
+    const heading = this.el.querySelector('.nb-head h2')
+    heading.textContent = heading.title = title
   }
 
-  /** Says under the title who sees this notebook and who can edit it. */
+  /** Says next to the title who sees this notebook and who can edit it; in full on hover. */
   setContext(key, context) {
     if (key !== this.key) return
     const named = (text, file) => String(text).replace(/notebook/i, m => (m[0] === 'N' ? file[0].toUpperCase() + file.slice(1) : file))
-    put(this.el.querySelector('.context'), 'textContent', this.plain ? t(() => named(context, 'fichier'), () => named(context, 'file')) : context)
+    for (const [k, key] of ['textContent', 'title'].entries()) put(this.el.querySelector('.context'), key, this.plain ? t(() => named(context[k], 'fichier'), () => named(context[k], 'file')) : context[k])
   }
 
   setStatus(key, {status, detail}) {

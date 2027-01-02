@@ -65,6 +65,8 @@ with site() as (browser, url):
             if abs(box["width"] - room) > 2 or side and (side["x"] != 8 or side["y"] != box["y"]) or cell(p, 1).bounding_box()["width"] < box["width"] - 62: bad.append((w, folded, box))
             cell(p, 1).hover(); cut = p.evaluate("(() => { const r = document.querySelector('.workspace').getBoundingClientRect(); return [...document.querySelectorAll('.kernel-tools button, .cell-tools button')].filter(b => b.checkVisibility()).map(b => [b.title || b.textContent, b.getBoundingClientRect()]).filter(([, b]) => b.left < r.left || b.right > r.right).map(([name]) => name) })()")
             if cut: bad.append((w, folded, cut))
+            head = p.locator(".nb-head").bounding_box()["height"]
+            if head > 40: bad.append((w, folded, "title", head))  # always a single line
         p.set_viewport_size({"width": 1360, "height": 850}); return bad
     check("Fenêtre étroite, barre repliée", narrow(), [])
     cell(p, 1).locator(".cm-content").click(); p.keyboard.press("Control+b"); check("Ctrl+B déplie", p.locator(".sidebar").is_visible(), True)

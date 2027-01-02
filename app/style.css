@@ -253,24 +253,28 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .shortcuts dl { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; margin: 0; font-size: 14px } .shortcuts dt { font: 13px var(--mono); color: var(--accent-strong) } .shortcuts dd { margin: 0 }
 
 /* --- main area --- */
-.workspace { grid-area: work; min-width: 0; overflow-y: auto; margin: var(--gap); padding: 0 28px 40vh; border: var(--edge); border-radius: var(--radius); background: var(--paper) }
-.empty { max-width: 460px; margin: 18vh auto 0; text-align: center; color: var(--muted) }
+/* The tile does not scroll: the title stays at the top, and .page scrolls under it, or the editor of a text. Only a message without a title may scroll here. */
+.workspace { --side: 28px; grid-area: work; display: flex; flex-direction: column; min-width: 0; overflow-y: auto; margin: var(--gap); border: var(--edge); border-radius: var(--radius); background: var(--paper) }
+.workspace > * { flex: none } .page { flex: 1; min-height: 0; overflow-y: auto; padding: 14px var(--side) 40vh }
+.empty { width: 100%; max-width: 460px; margin: 18vh auto 0; padding: 0 var(--side); text-align: center; color: var(--muted) }
 .empty h2 { color: var(--ink); font-size: 24px } .empty .primary { font-size: 15px; padding: 10px 18px }
-.nb-head { position: sticky; top: var(--bar, 0px); z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; margin: 0 -28px 18px; padding: 14px 28px 12px; background: var(--paper); border-bottom: 1px solid var(--line) }
-.nb-head h2 { font-size: 20px; font-weight: 650; margin: 0 } .context { margin: 0; font-size: 13.500px; color: var(--muted) }
-.nb-title { flex: 1 1 260px; min-width: 0 } .nb-title .row { gap: 6px }
-.kernel { font-size: 13px; color: var(--muted) }
+/* Title of the file, its description, the status of Python and its buttons: a single line, as low as possible. */
+.nb-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 39px; padding: 3px var(--side); background: var(--paper); border-bottom: 1px solid var(--line) }
+.nb-head h2 { margin: 0 4px 0 0; font-size: 16px; font-weight: 650 } .context { flex: 1 1 0; margin: 0 0 0 6px; font-size: 13px; color: var(--muted) }
+.nb-title { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px } .nb-title > :is(h2, .context) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.kernel { font-size: 13px; color: var(--muted); white-space: nowrap }
 .icon { display: inline-grid; place-items: center }
 .icon-button { display: inline-grid; place-items: center; padding: 5px; border-color: transparent; background: none; color: var(--muted) }
 .icon-button:hover:not(:disabled) { border-color: transparent; background: var(--accent-soft); color: var(--accent-strong) }
-.nb-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px } .kernel-tools { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--wash); border: 1px solid var(--line) }
-.kernel-tools button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-color: transparent; background: none } .kernel-tools .icon { color: var(--accent) }
+.nb-tools { flex: none; display: flex; align-items: center; gap: 8px } .nb-tools > button { padding-block: 3px } .kernel-tools { display: flex; gap: 1px; padding: 1px; border-radius: 9px; background: var(--wash); border: 1px solid var(--line) }
+.kernel-tools button { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; font-size: 13px; border-color: transparent; background: none } .kernel-tools .icon { color: var(--accent) }
 /* A file with little room, next to an open sidebar: icons alone, and above a cell only the buttons that fit: the others have a key. */
-.nb-head { container-type: inline-size } @container (max-width: 440px) { .kernel-tools button { gap: 0; padding: 6px 12px; font-size: 0 } }
+.nb-head { container-type: inline-size } @container (max-width: 900px) { .kernel-tools button { gap: 0; padding: 5px 10px; font-size: 0 } }
 .kernel-tools button:hover:not(:disabled) { background: var(--paper); border-color: var(--line-strong) }
-.nb-side > .kernel { display: block; width: 0; min-width: 100%; height: 20px; margin-top: 4px; line-height: 20px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.nb-tools > .kernel { width: 142px; text-align: right; overflow: hidden; text-overflow: ellipsis }
+@container (max-width: 520px) { .context { display: none } .nb-tools > .kernel { width: 10px; height: 10px; border-radius: 50%; background: currentColor; font-size: 0 } .nb-head > .kernel { display: none } }
 .kernel[data-status=idle] { color: var(--green-text) } .kernel[data-status=busy], .kernel[data-status=loading] { color: var(--amber) }
-.everyone { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; gap: 0 2px; margin: 0 -28px; padding: 8px 28px 0; background: var(--wash); border-bottom: 1px solid var(--line) }
+.everyone { display: flex; flex-wrap: wrap; gap: 0 2px; padding: 8px var(--side) 0; background: var(--wash); border-bottom: 1px solid var(--line) }
 .everyone button { display: flex; align-items: center; gap: 7px; max-width: 200px; padding: 8px 12px; font-size: 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: none }
 .everyone button:hover:not(:disabled) { background: var(--hover) } .everyone button[aria-pressed=true] { border-bottom-color: var(--accent); background: var(--paper); color: var(--accent-strong) }
 .everyone button[data-online=true] .dot { background: var(--green) } .everyone button[data-hand=true] { background: var(--amber-call); color: var(--amber-ink) }
@@ -335,15 +339,14 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 .file-view { max-width: 1200px; margin: 0 auto } .file-view .cell { display: block }
 /* Python file: two tiles. That of the file, like any other, where the editor takes the space and scrolls inside its frame, then that of the terminal, at the bottom of the window.
    The first one is made of several elements, which share its edge. */
-.workspace[data-view=script] { display: flex; flex-direction: column; overflow: hidden; padding: 0; border: 0; border-radius: 0; background: none }
-.workspace[data-view=script] > :is(.everyone, .nb-head) { position: static; flex: none; margin: 0; border-inline: var(--edge) } .workspace[data-view=script] > :first-child { border-top: var(--edge); border-radius: var(--radius) var(--radius) 0 0 }
-.program { flex: 1; min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 18px 28px 14px; border: var(--edge); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper) }
+.workspace[data-view=script] { border: 0; border-radius: 0; background: none }
+.workspace[data-view=script] > :is(.everyone, .nb-head) { border-inline: var(--edge) } .workspace[data-view=script] > :first-child { border-top: var(--edge); border-radius: var(--radius) var(--radius) 0 0 }
+.workspace > .program { flex: 1 } .program { min-height: 0; display: flex; flex-direction: column } .program > .script { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 14px var(--side); border: var(--edge); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); background: var(--paper) }
 /* The minimum height is that of the text, not of the frame: a click anywhere in an empty file puts the cursor there. */
 :is(.script, .text-file) :is(.cell, .body, .editor, .cm-editor) { height: 100%; margin: 0 } :is(.script, .text-file) > .cell { max-width: 1200px; margin: 0 auto } :is(.script, .text-file) .cm-scroller { overflow: auto } .file-view:is(.script, .text-file) :is(.cm-content, .cm-gutter) { min-height: 100% }
 /* Text file: a single tile, where the editor takes the space and scrolls inside its frame too. */
-.workspace[data-view=text] { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 } .workspace[data-view=text] > :is(.everyone, .nb-head) { position: static; flex: none }
-.text-file { flex: 1; min-height: 0; width: 100%; max-width: none; padding-bottom: 14px }
-.run-file { display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0 } .run-file:not(:disabled) { color: var(--accent) }
+.workspace > .text-file { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 14px var(--side) }
+.run-file { display: inline-grid; place-items: center; width: 34px; height: 28px; padding: 0 } .run-file:not(:disabled) { color: var(--accent) }
 .terminal { position: relative; flex: none; display: flex; flex-direction: column; height: var(--terminal, 256px); max-height: 70%; margin-top: var(--gap); border: var(--edge); border-radius: var(--radius); background: var(--paper) }
 .terminal[data-folded=true] { height: auto } .terminal[data-folded=true] .terminal-screen { display: none } .terminal[data-folded=true] .terminal-head .icon-button:last-child .icon { transform: rotate(180deg) }
 .terminal-resizer { position: absolute; z-index: 3; top: calc(-1px - var(--gap)); left: 0; right: 0; height: var(--gap); cursor: row-resize; touch-action: none; outline: none } .terminal[data-folded=true] .terminal-resizer { display: none }
@@ -370,6 +373,6 @@ div.item { border: 1px solid transparent; border-radius: 8px }
 
 /* The sidebar stays on the left at any width: it is opened to choose a file, then folded to get more space. */
 @media (max-width: 760px) {
-  .workspace { padding: 0 14px 40vh } .nb-head { margin-inline: -14px; padding-inline: 14px } .everyone { margin: 0 -14px; padding: 8px 14px 0 } .cell { grid-template-columns: 44px minmax(0, 1fr) }
+  .workspace { --side: 14px } .cell { grid-template-columns: 44px minmax(0, 1fr) }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
